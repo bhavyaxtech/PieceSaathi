@@ -79,7 +79,7 @@ export function ParchiPage({ session }: { session: string }) {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  const back = session === "demo" ? "/" : `/?session=${encodeURIComponent(session)}`;
+  const back = session === "demo" ? "/demo" : `/demo?session=${encodeURIComponent(session)}`;
   const tx = (key: CopyKey) => t(lang, key);
   const pair = (key: CopyKey) => (
     <>

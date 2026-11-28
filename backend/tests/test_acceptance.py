@@ -14,6 +14,7 @@ from app.voice import tts
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.setenv("VOSK_MODEL_DIR", str(tmp_path / "absent"))
+    monkeypatch.setenv("PIPER_VOICE", str(tmp_path / "absent.onnx"))
     monkeypatch.setattr(tts.shutil, "which", lambda _: None)
     with TestClient(create_app()) as client:
         yield client

@@ -1,0 +1,380 @@
+from dataclasses import asdict
+import re
+from uuid import uuid4
+
+from .domain import MAX_RUPEES, Change, current_events
+from .language import TERMS, extract, money, number, spoken_date
+
+COPY = {
+    "welcome": ("Say the number of pieces and the rate for a new job.", "नए काम के लिए पीस और प्रति पीस की दर बताइए।", "కొత్త పని కోసం పీసుల సంఖ్య, పీసు ధర చెప్పండి."),
+    "quantity": ("How many pieces were assigned?", "काम के कितने पीस मिले?", "పని కోసం ఎన్ని పీసులు ఇచ్చారు?"),
+    "rate": ("How much per piece?", "एक पीस का कितना?", "ఒక్కో పీసుకు ఎంత?"),
+    "due": ("When is it due? Say a day or say skip.", "काम कब देना है? दिन बताइए या कहिए छोड़ें।", "పని ఎప్పుడు ఇవ్వాలి? రోజు చెప్పండి లేదా వదిలేయండి అనండి."),
+    "description": ("Say a short work description or say skip.", "काम का नाम बोलिए या कहिए छोड़ें।", "పని పేరు చెప్పండి లేదా వదిలేయండి అనండి."),
+    "delivered": ("How many pieces did you hand over?", "आपने कितने पीस दिए?", "మీరు ఎన్ని పీసులు ఇచ్చారు?"),
+    "accepted": ("How many pieces were accepted?", "कितने पीस मंजूर हुए?", "ఎన్ని పీసులు అంగీకరించారు?"),
+    "pending": ("How many pieces are pending? Say zero if none or say skip if unknown.", "कितने पीस बाकी हैं? कोई नहीं तो शून्य, पता नहीं तो कहिए छोड़ें।", "ఎన్ని పీసులు పెండింగ్‌లో ఉన్నాయి? లేకపోతే సున్నా, తెలియకపోతే వదిలేయండి అనండి."),
+    "remaining": ("What about the other {count} pieces? How many are still pending?", "बाकी {count} पीस में से कितने अभी बाकी हैं?", "మిగిలిన {count} పీసుల్లో ఎన్ని ఇంకా పెండింగ్‌లో ఉన్నాయి?"),
+    "disputed": ("How many pieces are disputed?", "कितने पीस पर विवाद है?", "ఎన్ని పీసులు వివాదంలో ఉన్నాయి?"),
+    "deduction": ("What deduction was reported? Say zero if there was none, or skip if unknown.", "कितनी कटौती बताई गई? नहीं हुई तो शून्य, पता नहीं तो छोड़ें।", "ఎంత కోత చెప్పారు? కోత లేకపోతే సున్నా, తెలియకపోతే వదిలేయండి అనండి."),
+    "payment": ("How much did you actually receive?", "आपको वास्तव में कितने रुपये मिले?", "మీకు నిజంగా ఎంత డబ్బు అందింది?"),
+    "review": ("Do you agree with the deduction or dispute it?", "क्या आप कटौती से सहमत हैं या यह गलत है?", "కోతకు ఒప్పుకుంటున్నారా లేదా అది తప్పా?"),
+    "ready": ("Say what you want to record, or ask for the settlement.", "जो दर्ज करना है वह बताइए, या हिसाब पूछिए।", "ఏ లెక్క నమోదు చేయాలో చెప్పండి లేదా తేడా అడగండి."),
+    "repeat": ("I couldn’t hear that clearly. {prompt}", "साफ़ सुनाई नहीं दिया। {prompt}", "స్పష్టంగా వినిపించలేదు. {prompt}"),
+    "limit": ("Say a smaller whole number. {prompt}", "छोटी पूरी संख्या बताइए। {prompt}", "చిన్న పూర్ణ సంఖ్య చెప్పండి. {prompt}"),
+    "switch": ("{role}. {prompt}", "{role}। {prompt}", "{role}. {prompt}"),
+    "finish": ("Please confirm or cancel the current entry first.", "पहले इस एंट्री की पुष्टि करें या इसे रद्द करें।", "ముందు ఈ నమోదును నిర్ధారించండి లేదా రద్దు చేయండి."),
+    "confirm_retry": ("Please say yes or no again, or repeat the field you want to correct.", "फिर से हाँ जी या नहीं कहिए, या जो बदलना है वह बताइए।", "మళ్లీ అవును లేదా కాదు అనండి, లేదా ఏ వివరాన్ని మార్చాలో చెప్పండి."),
+    "worker_only": ("Switch to the worker’s account for that entry.", "यह दर्ज करने के लिए कामगार की तरफ जाएँ।", "దాన్ని నమోదు చేయడానికి పనివారి లెక్కకు మారండి."),
+    "other_only": ("Choose the contractor or register account first.", "पहले ठेकेदार या उसके रजिस्टर की तरफ जाएँ।", "ముందు కాంట్రాక్టర్ లేదా రిజిస్టర్ లెక్కను ఎంచుకోండి."),
+    "same_role": ("Switch to the original reporting role to correct this account.", "सुधार के लिए उसी तरफ जाएँ जहाँ से यह दर्ज हुआ था।", "సరిచేయడానికి మొదట నమోదు చేసిన వైపుకు మారండి."),
+    "missing_deduction": ("There is no reported deduction to review yet.", "अभी समीक्षा के लिए कोई कटौती दर्ज नहीं है।", "సమీక్షించడానికి ఇంకా కోత నమోదు కాలేదు."),
+    "cancelled": ("Draft cancelled. The record is unchanged.", "मसौदा रद्द हुआ। हिसाब पहले जैसा है।", "ముసాయిదా రద్దయింది. లెక్క మారలేదు."),
+    "saved": ("Saved. You can ask what is still open.", "दर्ज हो गया। पूछिए, क्या बाकी है?", "నమోదైంది. ఇంకా ఏమి పెండింగ్‌లో ఉందో అడగండి."),
+    "missing_work": ("Work assignment or handover is still missing.", "काम का विवरण या सौंपे गए पीस अभी दर्ज नहीं हैं।", "పని వివరాలు లేదా అప్పగించిన పీసులు ఇంకా నమోదు కాలేదు."),
+    "missing_other": ("The contractor’s accepted count is missing.", "ठेकेदार की तरफ से मंजूर पीस की संख्या दर्ज नहीं है।", "కాంట్రాక్టర్ అంగీకరించిన పీసుల సంఖ్య ఇంకా నమోదు కాలేదు."),
+    "count_conflict": ("The contractor’s counts add up to more than the worker recorded handing over. Please review both accounts.", "ठेकेदार की गिनती सौंपे गए पीस से ज़्यादा है। दोनों हिसाब फिर देखिए।", "కాంట్రాక్టర్ లెక్క అప్పగించిన పీసుల కంటే ఎక్కువగా ఉంది. రెండు లెక్కలు మళ్లీ చూడండి."),
+    "unclassified": ("{count} pieces still need a status.", "{count} पीस की स्थिति अभी साफ़ नहीं है।", "{count} పీసుల స్థితి ఇంకా తెలియదు."),
+    "unknown_deduction": ("The contractor’s deduction amount is unknown.", "ठेकेदार की कटौती की रकम अभी पता नहीं है।", "కాంట్రాక్టర్ కోత మొత్తం ఇంకా తెలియదు."),
+    "payment_unknown": ("No receipt has been confirmed.", "रकम मिलने की पुष्टि अभी नहीं हुई।", "డబ్బు అందిందని ఇంకా నిర్ధారించలేదు."),
+    "payment_total": ("You confirmed receiving {amount}.", "आपने {amount} मिलने की पुष्टि की।", "మీకు {amount} అందాయని నిర్ధారించారు."),
+    "expected": ("Expected if all pieces are accepted: {amount}.", "सारे पीस मंजूर हों तो {amount}।", "అన్ని పీసులు అంగీకరిస్తే {amount}."),
+    "contractor_net": ("The contractor’s account comes to {amount}.", "ठेकेदार के हिसाब में {amount} हैं।", "కాంట్రాక్టర్ లెక్క ప్రకారం {amount}."),
+    "ask_confirm": ("Save this? Say yes or no.", "दर्ज कर दूँ? हाँ जी, या नहीं कहिए।", "నమోదు చేయనా? అవును లేదా కాదు అని చెప్పండి."),
+    "whole_only": ("Please give a non-negative whole amount or count. Nothing was saved.", "पूरी संख्या बताइए। कोई ऋणात्मक संख्या नहीं। कुछ दर्ज नहीं हुआ।", "రుణ సంఖ్య లేకుండా పూర్ణ సంఖ్య చెప్పండి. ఏదీ నమోదు కాలేదు."),
+    "amend": ("Change {old} to {new}.", "पहले {old}, अब {new}।", "ముందు {old}, ఇప్పుడు {new}."),
+}
+
+LABELS = {
+    "worker": ("Worker account", "कामगार की तरफ", "పనివారి లెక్క"),
+    "contractor": ("Spoken in contractor mode", "ठेकेदार की तरफ से बोला गया", "కాంట్రాక్టర్ వైపు చెప్పినది"),
+    "register": ("Reported by the worker from the register", "कामगार ने रजिस्टर से बताया", "పనివారు రిజిస్టర్ నుంచి చెప్పినది"),
+    "quantity": ("assigned", "काम के पीस", "పని పీసులు"), "rate": ("per piece", "प्रति पीस", "పీసుకు"),
+    "due": ("due date", "देने की तारीख", "ఇవ్వాల్సిన తేదీ"), "description": ("work", "काम", "పని"),
+    "delivered": ("handed over", "सौंपे गए पीस", "అప్పగించిన పీసులు"), "accepted": ("accepted", "मंजूर पीस", "అంగీకరించిన పీసులు"),
+    "pending": ("pending pieces", "बाकी पीस", "పెండింగ్ పీసులు"), "disputed": ("disputed pieces", "विवाद वाले पीस", "వివాదంలో ఉన్న పీసులు"),
+    "deduction": ("reported deduction", "बताई गई कटौती", "చెప్పిన కోత"), "payment": ("payment received", "मिली रकम", "అందిన డబ్బు"),
+    "open": ("awaiting review", "जाँच बाकी", "సమీక్ష పెండింగ్"), "agreed": ("agreed", "सहमति दर्ज", "అంగీకారం నమోదు"),
+    "disputed_status": ("disputed", "असहमति दर्ज", "అసమ్మతి నమోదు"),
+}
+REQUIRED = {"job": ("quantity", "rate"), "handover": ("delivered",), "assessment": ("accepted", "pending"),
+            "deduction": ("deduction",), "payment": ("payment",), "review": ("review",)}
+CONTRACTOR_MODES = {"assessment", "deduction"}
+
+
+def phrase(key, lang, **values):
+    return (COPY[key] if key in COPY else LABELS[key])[("en", "hi", "te").index(lang)].format(**values)
+
+
+def strings(render, **extra):
+    return {"en": render("en"), "hi": render("hi"), "te": render("te"), **extra}
+
+
+def label(key, lang):
+    return LABELS[key][("en", "hi", "te").index(lang)]
+
+
+def prompt(key, **extra):
+    return strings(lambda lang: phrase(key, lang), **extra)
+
+
+def retry_prompt(key, draft):
+    readback = draft.get("readback")
+    if not readback:
+        return prompt(key)
+    return strings(lambda lang: f"{phrase(key, lang)} {readback[lang]}")
+
+
+def field_text(key, value, lang):
+    if key == "due" and lang != "en":
+        return spoken_date(value, lang)
+    if key in {"rate", "deduction", "payment"}:
+        return f"₹{value:,}" if lang == "en" else money(value * 100, lang)
+    if isinstance(value, int):
+        return str(value) if lang == "en" else number(value, lang)
+    return value
+
+
+def summary_reply(summary, destination=None):
+    def render(lang):
+        def qty(value):
+            return field_text("quantity", value, lang)
+
+        def cash(paise):
+            amount = field_text("payment", abs(paise) // 100, lang)
+            if paise >= 0:
+                return amount
+            return {"en": "minus ", "hi": "ऋण ", "te": "మైనస్ "}[lang] + amount
+
+        parts = []
+        if summary["expected_paise"] is not None:
+            parts.append(phrase("expected", lang, amount=cash(summary["expected_paise"])))
+        if summary["handover"] is None:
+            parts.append(phrase("missing_work", lang))
+        else:
+            parts.append(f'{label("delivered", lang)}: {qty(summary["handover"])}.')
+        if summary["accepted"] is None:
+            parts.append(phrase("missing_other", lang))
+        else:
+            parts.append(f'{label("accepted", lang)}: {qty(summary["accepted"])}.')
+        for key in ("pending", "disputed"):
+            if summary[key] is not None and summary[f"{key}_paise"] is not None:
+                parts.append(f'{label(key, lang)}: {qty(summary[key])}, {cash(summary[f"{key}_paise"])}.')
+        if summary["count_conflict"]:
+            parts.append(phrase("count_conflict", lang))
+        elif summary["unclassified"]:
+            parts.append(phrase("unclassified", lang, count=qty(summary["unclassified"])))
+        if summary["deduction_paise"] is not None:
+            status = summary["deduction_status"]
+            status = "disputed_status" if status == "disputed" else status
+            parts.append(f'{label("deduction", lang)}: {cash(summary["deduction_paise"])}. {phrase(status, lang)}.')
+        elif summary["accepted"] is not None:
+            parts.append(phrase("unknown_deduction", lang))
+        if summary["contractor_net_paise"] is not None:
+            parts.append(phrase("contractor_net", lang, amount=cash(summary["contractor_net_paise"])))
+        if summary["received_paise"] is None:
+            parts.append(phrase("payment_unknown", lang))
+        else:
+            parts.append(phrase("payment_total", lang, amount=cash(summary["received_paise"])))
+        return " ".join(parts)
+
+    return strings(render, destination=destination)
+
+
+def _existing(summary, kind):
+    return next((e for e in reversed(tuple(current_events(summary["events"]).values())) if e["kind"] == kind), None)
+
+
+def _state(mode, role, fields, *, new_batch=False, correction=False):
+    return {"mode": mode, "role": role, "fields": fields, "new_batch": new_batch, "correction": correction}
+
+
+def begin(command, dialog, summary):
+    role = dialog.get("role", "worker")
+    if command == "cancel":
+        return {"role": role}, prompt("cancelled")
+    if dialog.get("mode"):
+        return dialog, retry_prompt("finish", dialog)
+    if command == "summary" or command == "slip":
+        return dialog, summary_reply(summary, "slip" if command == "slip" and summary["terms"] else None)
+    if command in LABELS and command in {"worker", "contractor", "register"}:
+        return {"role": command}, strings(lambda lang: phrase("switch", lang, role=phrase(command, lang), prompt=phrase("ready", lang)))
+    if command not in REQUIRED and command != "new":
+        return dialog, prompt("ready")
+    new = command == "new" or not summary["terms"]
+    mode = "job" if command == "new" else command
+    if mode != "job" and new:
+        return dialog, prompt("welcome")
+    if mode not in CONTRACTOR_MODES and role != "worker":
+        return dialog, prompt("worker_only")
+    if mode in CONTRACTOR_MODES and role == "worker":
+        return dialog, prompt("other_only")
+    if mode == "review" and not _existing(summary, "deduction"):
+        return dialog, prompt("missing_deduction")
+    return _ask(_state(mode, role, {}, new_batch=new), REQUIRED[mode][0], summary)
+
+
+def _ask(draft, key, summary):
+    draft = {**draft, "ask": key}
+    if key == "pending" and draft.get("correction") and summary["handover"] is not None:
+        fields = draft["fields"]
+        remaining = summary["handover"] - fields.get("accepted", 0) - (fields.get("disputed") or 0)
+        if 0 < remaining <= MAX_RUPEES:
+            return draft, strings(lambda lang: phrase("remaining", lang, count=field_text("quantity", remaining, lang)))
+    return draft, prompt(key)
+
+
+def _changes(draft, summary):
+    f, mode, role = draft["fields"], draft["mode"], draft["role"]
+    result = []
+
+    def add(kind, data, replace=True):
+        if not draft["new_batch"] and replace:
+            old = _existing(summary, kind)
+        else:
+            old = None
+        if old and old["data"] == data and old["role"] == role:
+            return
+        result.append(Change(kind, role, data, old["id"] if old else None))
+
+    if mode == "job":
+        add("job", {"quantity": f["quantity"], "rate_paise": f["rate"] * 100,
+                    "due": f.get("due"), "description": f.get("description")})
+    elif mode == "handover":
+        add(mode, {"delivered": f["delivered"]})
+    elif mode == "assessment":
+        add(mode, {key: f.get(key) for key in ("accepted", "pending", "disputed")})
+        if f.get("deduction") is not None:
+            add("deduction", {"deduction_paise": f["deduction"] * 100})
+    elif mode == "deduction" and f["deduction"] is not None:
+        add(mode, {"deduction_paise": f["deduction"] * 100})
+    elif mode == "payment":
+        add(mode, {"payment_paise": f["payment"] * 100}, draft["correction"])
+    elif mode == "review":
+        add(mode, {"status": f["review"], "deduction_id": _existing(summary, "deduction")["id"]})
+    return result
+
+
+def _proposal(draft, summary, method):
+    changes = _changes(draft, summary)
+    if not changes:
+        return {"role": draft["role"]}, prompt("ready")
+
+    def render(lang):
+        facts = []
+        keys = {"rate_paise": "rate", "deduction_paise": "deduction", "payment_paise": "payment"}
+        for event in changes:
+            old = next((item["data"] for item in summary["events"] if item["id"] == event.replaces), {})
+            for key, value in event.data.items():
+                if value is None or key == "deduction_id":
+                    continue
+                if key == "status":
+                    facts.append(phrase("disputed_status" if value == "disputed" else value, lang))
+                    continue
+                field = keys.get(key, key)
+                display = field_text(field, value // 100 if key in keys else value, lang)
+                previous = old.get(key)
+                if previous is not None and previous != value:
+                    previous = field_text(field, previous // 100 if key in keys else previous, lang)
+                    display = phrase("amend", lang, old=previous, new=display)
+                facts.append(f"{label(field, lang)}: {display}")
+        return ". ".join([phrase(draft["role"], lang), *facts, phrase("ask_confirm", lang)])
+
+    readback = strings(render)
+    return {**draft, "ask": None, "proposal_id": uuid4().hex, "input_method": method,
+            "changes": [asdict(change) for change in changes], "readback": readback}, readback
+
+
+def answer(dialog, yes):
+    role = dialog.get("role", "worker")
+    if not dialog.get("proposal_id"):
+        return dialog, prompt("ready"), []
+    return {"role": role}, prompt("saved" if yes else "cancelled"), [Change(**c) for c in dialog["changes"]] if yes else []
+
+
+def agreement(text, lang):
+    words = set(text.split())
+    if words and words <= set(TERMS[lang]["none"].split()):
+        return False
+    if words and words <= set(TERMS[lang]["yes"].split()):
+        return True
+    return None
+
+
+def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
+    role = dialog.get("role", "worker")
+    mode, ask = dialog.get("mode"), dialog.get("ask")
+    cues, _, _, words = extract(text, lang, None, None, today)
+    if "cancel" in cues:
+        return (*begin("cancel", dialog, summary), [])
+    if ask != "description" and ("unsupported_number" in cues or re.search(r"(?:^|\s)[-−]\d|\d\.\d", text)):
+        return dialog, retry_prompt("whole_only", dialog), []
+    role_words = ({"कामगार": "worker", "ठेकेदार": "contractor", "रजिस्टर": "register"} if lang == "hi" else
+                  {"పనివారు": "worker", "కాంట్రాక్టర్": "contractor", "రిజిస్టర్": "register"})
+    named_role = next((value for word, value in role_words.items() if word in words), None)
+    if named_role and not mode and not cues & {"query", "fix", "handover", "payment", "accepted", "deduction", "quantity"}:
+        return (*begin(named_role, dialog, summary), [])
+    if dialog.get("proposal_id"):
+        if allow_agreement and (yes := agreement(" ".join(words), lang)) is not None:
+            return answer(dialog, yes)
+        if not cues & {"fix", "none"}:
+            return dialog, retry_prompt("confirm_retry", dialog), []
+        dialog = {key: value for key, value in dialog.items() if key not in {"proposal_id", "changes", "readback"}}
+
+    if ("query" in cues and not (cues & {"fix", "agreement", "deduction", "accepted", "handover", "payment", "rate"})
+            and not mode):
+        slip = bool(words & ({"पर्ची", "पर्चा"} if lang == "hi" else {"చీటీ", "చిట్టీ"}))
+        return (*begin("slip" if slip and summary["terms"] else "summary", dialog, summary), [])
+    if not mode:
+        correction = "fix" in cues
+        if ("agreement" in cues or "disputed" in cues or correction) and "deduction" in cues and role == "worker":
+            mode = "review"
+        elif cues & {"accepted", "pending", "disputed"}:
+            mode = "assessment"
+        elif "deduction" in cues:
+            mode = "deduction"
+        elif "payment" in cues:
+            mode = "payment"
+        elif (cues & {"handover", "all"} or role == "worker" and summary["terms"] and summary["handover"] is None
+              and "quantity" in cues and not cues & {"job", "rate", "money"}):
+            mode = "handover"
+        elif cues & {"job", "quantity", "rate"} or not summary["terms"] and words:
+            mode = "job"
+        else:
+            return dialog, prompt("ready" if summary["terms"] else "welcome"), []
+        new_batch = mode == "job" and (not summary["terms"] or bool(words & {"नया", "नई", "కొత్త"}) and not correction)
+        if mode != "job" and not summary["terms"]:
+            return dialog, prompt("welcome"), []
+        if mode in CONTRACTOR_MODES and role == "worker":
+            return dialog, prompt("other_only"), []
+        if mode not in CONTRACTOR_MODES and role != "worker":
+            return dialog, prompt("worker_only"), []
+        if mode == "review" and not _existing(summary, "deduction"):
+            return dialog, prompt("missing_deduction"), []
+        previous = _existing(summary, mode) if correction and not new_batch else None
+        if previous and previous["role"] != role:
+            return dialog, prompt("same_role"), []
+        old = dict(previous["data"]) if previous and mode in {"job", "assessment"} else {}
+        if "rate_paise" in old:
+            old["rate"] = old.pop("rate_paise") // 100
+        dialog = _state(mode, role, old, new_batch=new_batch, correction=correction)
+
+    cues, incoming, issues, _ = extract(text, lang, mode, ask, today)
+    fields = dict(dialog["fields"])
+    if dialog["correction"] and mode == "assessment" and incoming.get("accepted", fields.get("accepted")) != fields.get("accepted") and "pending" not in incoming:
+        fields.pop("pending", None)
+    if dialog["correction"] and mode == "assessment" and "accepted" in cues and "accepted" not in incoming:
+        fields.pop("accepted", None)
+        fields.pop("pending", None)
+    if mode == "review":
+        if "fix" in cues or "disputed" in cues or "none" in cues:
+            incoming["review"] = "disputed"
+        elif "agreement" in cues or "yes" in cues:
+            incoming["review"] = "agreed"
+    if incoming.pop("all", False):
+        incoming["delivered"] = summary["terms"]["quantity"]
+    if "skip" in cues and ask in {"due", "description", "pending", "deduction"}:
+        incoming[ask] = None
+    if mode in CONTRACTOR_MODES:
+        by_kind = {kind: _existing(summary, kind) for kind in ("assessment", "deduction")}
+        for kind, touched in (("assessment", mode == "assessment"), ("deduction", mode == "deduction" or "deduction" in incoming)):
+            if touched and by_kind[kind] and by_kind[kind]["role"] != role:
+                return dialog, prompt("same_role"), []
+    for key in issues:
+        fields.pop(key, None)
+    fields.update(incoming)
+    dialog = {**dialog, "fields": fields}
+    for key, value in fields.items():
+        if type(value) is int and (not 0 <= value <= MAX_RUPEES or value == 0 and key in {"quantity", "rate", "payment"}):
+            fields.pop(key)
+            next_state, question = _ask(dialog, key, summary)
+            return next_state, strings(lambda local: phrase("limit", local, prompt=question[local])), []
+    targets = list(REQUIRED[mode])
+    if mode == "job" and not dialog["correction"]:
+        targets += ["due", "description"]
+    elif mode == "job" and ("due" in issues or ask == "due"):
+        targets.append("due")
+    elif mode == "assessment" and "deduction" in cues and "deduction" not in fields:
+        targets.append("deduction")
+    for key in targets:
+        if key not in fields:
+            next_state, question = _ask(dialog, key, summary)
+            if key == ask and not incoming:
+                question = strings(lambda local: phrase("repeat", local, prompt=question[local]))
+            return next_state, question, []
+    rate = fields.get("rate", (summary["terms"].get("rate_paise") or 0) // 100)
+    quantities = [fields.get(key) or 0 for key in ("quantity", "delivered", "accepted", "pending", "disputed")]
+    if mode == "job" and not dialog["new_batch"]:
+        quantities += [summary[key] or 0 for key in ("handover", "accepted", "pending", "disputed")]
+    if rate * max(quantities) > MAX_RUPEES:
+        key = "rate" if mode == "job" else next(k for k in ("delivered", "accepted", "pending", "disputed") if (fields.get(k) or 0) == max(quantities))
+        fields.pop(key, None)
+        next_state, question = _ask(dialog, key, summary)
+        return next_state, strings(lambda local: phrase("limit", local, prompt=question[local])), []
+    previous_payment = _existing(summary, "payment") if mode == "payment" and dialog["correction"] else None
+    total_before = (summary.get("received_paise") or 0) - (previous_payment["data"]["payment_paise"] if previous_payment else 0)
+    if mode == "payment" and total_before + fields["payment"] * 100 > MAX_RUPEES * 100:
+        fields.pop("payment")
+        next_state, question = _ask(dialog, "payment", summary)
+        return next_state, strings(lambda local: phrase("limit", local, prompt=question[local])), []
+    return (*_proposal(dialog, summary, method), [])

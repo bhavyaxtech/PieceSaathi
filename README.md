@@ -1,8 +1,8 @@
 # PieceSaathi (पीस साथी)
 
-A spoken earnings record (khata) for women who do piece-rate embroidery at home. She picks Hindi or Telugu on the intro and says what she delivered, what she was paid and what was cut. The app reads every entry back in her chosen language before saving it. On settlement day she can check her record against the contractor's, line by line.
+A voice-first work register for home-based pieceworkers. Speak an assignment to create a job card, record the handover, and compare it with a separately attributed contractor account. PieceSaathi reads changes back in Hindi or Telugu before saving them. Pending work, reported deductions, and money actually received remain separate on the printable settlement slip.
 
-Built for **Scaler HackOS x Wispr Flow "Build for Bharat" 2026**, Round 2. Theme: **Livelihoods and small business**.
+The upgraded product is an independent development project. The original guided scenario is still available at `/demo`.
 
 ---
 
@@ -12,7 +12,7 @@ Built for **Scaler HackOS x Wispr Flow "Build for Bharat" 2026**, Round 2. Theme
 docker compose up
 ```
 
-Then open **http://localhost:3000** in Chrome or Edge and choose **Hindi** or **Telugu** on the intro.
+Then open **http://localhost:3000** in Chrome or Edge and choose **Hindi** or **Telugu**.
 
 - **No API keys and no `.env` file needed.** Speech recognition and spoken replies run offline in both languages inside the container. The status bar shows "Cloud voice: key not set (optional)". That's expected.
 - **The first build downloads the base images and packages once** (the image is about 1.5 GB and took 8 to 9 minutes on a slow connection). Once the image is built, it runs fully offline.
@@ -21,7 +21,20 @@ Then open **http://localhost:3000** in Chrome or Edge and choose **Hindi** or **
 
 ---
 
-## Try the demo (about 2 minutes)
+## Use the work register
+
+1. Tap the microphone and say the assigned quantity and rate. Say the due day and a short description if you have them, or skip either. Confirm the readback to save the job card.
+2. In the worker role, speak how many pieces were handed over. Choose the contractor role for a direct account, or **From register** when the worker is reading somebody else's register. Speak accepted, pending, or disputed counts. A reported deduction can be entered at the same time or separately.
+3. Ask what is still open. To change the accepted count, say it as a correction in the original reporting role. If the correction changes how many pieces are accounted for, the app asks for the pending count instead of inferring it. Workers can review deductions and record money received independently.
+4. Open **Settlement slip** to hear the reconciliation again or print it. The slip includes both accounts, the source of each claim, and the correction history.
+
+The primary workflow starts empty and saves job cards in the local server's SQLite database. Your browser keeps a private session token to reopen them. Use sample data on shared or public devices. The prototype labels the source selected for a statement; it does not verify the identity of the speaker. Spoken monetary inputs are in whole rupees. Input is bound to the active job card, with older cards selectable from the saved list.
+
+Mic access requires `localhost` or HTTPS. The example button generates a labelled sample voice with the bundled synthesizer and sends it through the same recognition pipeline. The expandable text fallback passes through the same dialog and confirmation logic, without testing the recognizer. See [the settlement contract](docs/SETTLEMENT_CONTRACT.md) for implementation and test details.
+
+## Try the original guided demo (about 2 minutes)
+
+Open **Guided demo** from the header or visit **http://localhost:3000/demo**.
 
 Shabana is a **fictional example**. It's Saturday, settlement day. The contractor's register says **₹150** is due. A strip at the top of the page walks you through four steps, shows the exact sentence to say at each one, and ticks each step off when it's done.
 
@@ -130,7 +143,7 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q
 ```
 
-**Frontend with a mock backend** (plays the whole demo without the server):
+**Frontend with a mock backend** (open `/demo` to play the original guided demo without the server):
 
 ```bash
 cd frontend
@@ -149,7 +162,7 @@ VITE_MOCK=1 npm run dev
 - Tested with the bundled synthetic Hindi clips through the real recognizer. Accuracy on varied real voices, accents and noisy rooms is not measured yet.
 - Telugu speech has been tested with synthetic clips only. The Telugu copy has yet to be reviewed by a native speaker.
 - Whole rupees only. Rates like डेढ़ (1.5) or साढ़े (and a half) are not supported.
-- One contractor and one demo week. "Today" is always Saturday.
+- The original guided demo has one contractor and one fictional week where “today” is Saturday. The work register uses the actual session date and one active job card per session.
 - Tested in desktop Chrome and Edge. Recording in iOS Safari is untested.
 
 ---

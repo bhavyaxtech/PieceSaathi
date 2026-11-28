@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from ..config import vosk_model_dir
 from ..nlu.lang import Lang
-from .grammars import checked_grammars, resolve_state
+from .grammars import checked_grammars, checked_settlement_grammar, resolve_state
 
 if TYPE_CHECKING:
     from vosk import Model
@@ -50,6 +50,11 @@ def is_available(lang: Lang = "hi") -> bool:
     return _model(lang) is not None and shutil.which("ffmpeg") is not None
 
 
+@lru_cache(maxsize=8)
+def _settlement_grammar(model, lang: Lang, state: str) -> str:
+    return checked_settlement_grammar(model.vosk_model_find_word, lang, state)
+
+
 def transcribe(audio_bytes: bytes, grammar_state: str, *, lang: Lang = "hi") -> str:
     try:
         loaded_model = _model(lang)
@@ -75,13 +80,19 @@ def transcribe(audio_bytes: bytes, grammar_state: str, *, lang: Lang = "hi") -> 
             return ""
 
         model, grammars = loaded_model
-        recognizer = KaldiRecognizer(model, 16000, grammars[resolve_state(grammar_state)])
+        if grammar_state == "SETTLEMENT_DESCRIPTION":
+            recognizer = KaldiRecognizer(model, 16000)
+        else:
+            grammar = (_settlement_grammar(model, lang, grammar_state) if grammar_state.startswith("SETTLEMENT")
+                       else grammars[resolve_state(grammar_state, grammars)])
+            recognizer = KaldiRecognizer(model, 16000, grammar)
         segments = []
         for offset in range(0, len(pcm), 8000):
             if recognizer.AcceptWaveform(pcm[offset:offset + 8000]):
                 segments.append(json.loads(recognizer.Result())["text"])
         segments.append(json.loads(recognizer.FinalResult())["text"])
-        return " ".join(word for word in " ".join(segments).split() if word != "[unk]")
+        return " ".join(word for word in " ".join(segments).split()
+                        if word != "[unk]" or grammar_state == "SETTLEMENT_CONFIRM")
     except subprocess.SubprocessError:
         logger.info("FFmpeg could not decode the uploaded audio")
     except Exception:

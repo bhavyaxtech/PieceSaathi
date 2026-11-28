@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from . import config
 from .api import router
 from .nlu.lang import Lang
+from .settlement.api import router as settlement_router
 from .voice import stt, tts
 from .voice.samples import sample_wav_path
 
@@ -32,6 +33,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     app = FastAPI(title="PieceSaathi", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(router, prefix="/api")
+    app.include_router(settlement_router, prefix="/api")
 
     @app.get("/assets/samples/{sample_id}.wav")
     def sample_audio(sample_id: str) -> FileResponse:

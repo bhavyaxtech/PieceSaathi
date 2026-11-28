@@ -79,15 +79,16 @@ def cached_wav(key: str) -> Path | None:
     return None
 
 
-def _piper_wav(text: str, *, lang: Lang = "hi") -> bytes:
+def _piper_wav(text: str, *, lang: Lang = "hi", example: bool = False) -> bytes:
     voice = _piper_voice() if lang == "hi" else _voice(lang)
     if voice is None:
         return b""
     from piper.config import SynthesisConfig
 
     audio = io.BytesIO()
+    config = SynthesisConfig(length_scale=1.1, noise_scale=0.0, noise_w_scale=0.0) if example else SynthesisConfig(length_scale=1.1)
     with wave.open(audio, "wb") as wav:
-        voice.synthesize_wav(text, wav, syn_config=SynthesisConfig(length_scale=1.1))
+        voice.synthesize_wav(text, wav, syn_config=config)
     return audio.getvalue()
 
 
@@ -111,13 +112,27 @@ def _espeak_wav(text: str) -> bytes:
     return _wav_with_frame_count(result.stdout)
 
 
+def _engines(lang: Lang):
+    return (("piper", _piper_wav), ("espeak", _espeak_wav)) if lang == "hi" else (
+        ("piper", lambda local_text: _piper_wav(local_text, lang=lang)),
+    )
+
+
+def render_private(text: str, *, lang: Lang, example: bool = False) -> bytes:
+    for engine, render in _engines(lang):
+        try:
+            wav = _piper_wav(text, lang=lang, example=True) if example and engine == "piper" else render(text)
+            if wav:
+                return wav
+        except Exception:
+            logger.warning("Could not synthesize private readback (%s) with %s", lang, engine)
+    return b""
+
+
 def synthesize(text: str, *, lang: Lang = "hi") -> tuple[str, bytes]:
     digest = hashlib.sha1(text.encode("utf-8")).hexdigest()
     key = f"te-{digest}" if lang == "te" else digest
-    engines = (("piper", _piper_wav), ("espeak", _espeak_wav)) if lang == "hi" else (
-        ("piper", lambda local_text: _piper_wav(local_text, lang=lang)),
-    )
-    for engine, render in engines:
+    for engine, render in _engines(lang):
         try:
             path = _cache_path(engine, digest, lang)
             if path.is_file():
