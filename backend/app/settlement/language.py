@@ -35,8 +35,10 @@ TERMS = {
     },
 }
 SPOKEN_LABELS = {
-    "hi": {"हिसाब सुनाएँ": "summary", "हिसाब की पर्ची": "slip"},
-    "te": {"లెక్క వివరించండి": "summary", "లెక్కల చీటీ": "slip"},
+    "hi": {"हिसाब सुनाएँ": "summary", "हिसाब की पर्ची": "slip", "ठेकेदार बोल रहे हैं": "contractor",
+           "मैं ठेकेदार का रजिस्टर पढ़ रही हूँ": "register", "कामगार का हिसाब": "worker"},
+    "te": {"లెక్క వివరించండి": "summary", "లెక్కల చీటీ": "slip", "కాంట్రాక్టర్ చెప్తున్నారు": "contractor",
+           "రిజిస్టర్ చూసి చెప్తున్నాను": "register", "కాంట్రాక్టర్ పుస్తకం చూసి చెప్తున్నాను": "register", "పనివారి లెక్క": "worker"},
 }
 MONTHS = {
     "hi": "जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर".split(),
@@ -46,7 +48,7 @@ MONTH_ALIASES = {"फरवरी": 2, "सितम्बर": 9, "अक्त
 
 
 def vocabulary(lang):
-    extra = {"पर्ची", "पर्चा", "अनजान", "ठेकेदार", "रजिस्टर", "कामगार"} if lang == "hi" else {"చీటీ", "చిట్టీ", "కాంట్రాక్టర్", "రిజిస్టర్", "పనివారు"}
+    extra = {"पर्ची", "पर्चा", "अनजान", "ठेकेदार", "रजिस्टर", "रजिस्‍टर", "कामगार"} if lang == "hi" else {"చీటీ", "చిట్టీ", "కాంట్రాక్టర్", "రిజిస్టర్", "పనివారు", "పుస్తకం"}
     months = set(MONTHS[lang]) | (set(MONTH_ALIASES) if lang == "hi" else set())
     labels = {word for label in SPOKEN_LABELS[lang] for word in label.split()}
     return get_pack(lang).GRAMMARS["IDLE"] | {word for group in TERMS[lang].values() for word in group.split()} | extra | months | labels

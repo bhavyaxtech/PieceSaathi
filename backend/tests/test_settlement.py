@@ -1,5 +1,6 @@
 from datetime import date
 from importlib.util import find_spec
+import re
 import shutil
 
 from fastapi.testclient import TestClient
@@ -58,6 +59,7 @@ def test_complete_settlement_keeps_roles_and_history(monkeypatch, tmp_path, lang
     assert desk.state["guide"] == "job"
     draft = desk.say(p["job"])
     assert draft["guide"] == "job" and draft["dialog"]["proposal_id"] and draft["summary"]["events"] == []
+    assert ("दर्ज कर दूँ?" if lang == "hi" else "నమోదు చేయనా?") in draft["reply"][lang]
     retry = desk.say("")
     assert retry["dialog"]["proposal_id"] == draft["dialog"]["proposal_id"]
     assert draft["reply"]["en"] in retry["reply"]["en"]
@@ -84,6 +86,7 @@ def test_complete_settlement_keeps_roles_and_history(monkeypatch, tmp_path, lang
     desk.action("contractor")
     correction = desk.say(p["correct"])
     assert correction["dialog"]["ask"] == "pending", correction
+    assert ("बाकी" if lang == "hi" else "ఇంకా తేలనివి") in correction["reply"][lang]
     assert correction["summary"]["accepted"] == 20
     desk.say(p["remaining"])
     after = desk.say(p["yes"])["summary"]
@@ -94,6 +97,9 @@ def test_complete_settlement_keeps_roles_and_history(monkeypatch, tmp_path, lang
     desk.say(p["payment"])
     final = desk.say(p["yes"])["summary"]
     assert final["received_paise"] == final["contractor_net_paise"] == 24600
+    readback = desk.say("हिसाब सुनाएँ" if lang == "hi" else "లెక్క వివరించండి")
+    assert ("आपने" if lang == "hi" else "పూర్తి చేసిన పీసులు") in readback["reply"][lang]
+    assert desk.say("हिसाब की पर्ची" if lang == "hi" else "లెక్కల చీటీ")["reply"]["destination"] == "slip"
     reopened = TestClient(create_app())
     slip = ok(reopened.get("/api/settlement/slip", headers=desk.auth, params={"batch": batch["id"]}))
     assert slip["summary"] == final and "₹24" in slip["readback"]["en"]
@@ -108,6 +114,101 @@ def test_complete_settlement_keeps_roles_and_history(monkeypatch, tmp_path, lang
     assert another["batch"]["number"] == 2 and another["summary"]["handover"] is None
     desk.action("select", batch["id"])
     assert desk.state["summary"] == final
+
+    other_script = r"[A-Za-z\u0C00-\u0C7F]" if lang == "hi" else r"[A-Za-z\u0900-\u097F]"
+    for local_prompt in (draft["reply"][lang], correction["reply"][lang], readback["reply"][lang], slip["readback"][lang]):
+        assert not re.search(other_script, local_prompt), local_prompt
+
+    def render_prompt(text, *, lang):
+        assert lang == desk.lang
+        return text.encode("utf-8")
+
+    monkeypatch.setattr(tts, "render_private", render_prompt)
+    revision = desk.state["revision"]
+    audio = client.get("/api/settlement/audio", headers=desk.auth, params={"revision": revision})
+    assert audio.content.decode("utf-8") == desk.state["reply"][lang]
+    slip_audio = client.get("/api/settlement/audio", headers=desk.auth, params={"revision": revision, "batch": batch["id"]})
+    assert slip_audio.content.decode("utf-8") == slip["readback"][lang]
+
+
+def test_switch_language_preserves_saved_cards_and_current_draft(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    desk = Desk(TestClient(create_app()), "te")
+    desk.say(phrases["te"]["job"])
+    first = desk.say("అవును")
+    assert first["reply"]["te"] == "పని చీటీ #1 సేవ్ అయింది"
+
+    desk.action("new")
+    draft = desk.say("పది పీసులు పన్నెండు రూపాయలు శనివారం కుట్టుపని")
+    second = desk.post("confirm", json={
+        "revision": draft["revision"], "proposal_id": draft["dialog"]["proposal_id"], "answer": "yes",
+    })
+    assert second["reply"]["te"] == "పని చీటీ #2 సేవ్ అయింది"
+    assert second["batch"]["number"] == 2
+
+    desk.client = TestClient(create_app())
+    reloaded = ok(desk.client.get("/api/settlement/state", headers=desk.auth))
+    assert reloaded == second
+    hindi = desk.post("language", json={"lang": "hi", "revision": reloaded["revision"]})
+    assert hindi["lang"] == "hi" and hindi["guide"] == "handover" and hindi["example"] == phrases["hi"]["handover"]
+    assert hindi["reply"]["hi"] == "काम की पर्ची #2 दर्ज हो गई"
+    for key in ("batch", "batches", "summary", "dialog"):
+        assert hindi[key] == reloaded[key]
+
+    def render_prompt(text, *, lang):
+        assert lang == "hi"
+        return text.encode("utf-8")
+
+    monkeypatch.setattr(tts, "render_private", render_prompt)
+    audio = desk.client.get("/api/settlement/audio", headers=desk.auth, params={"revision": hindi["revision"]})
+    assert audio.content.decode("utf-8") == hindi["reply"]["hi"]
+    for card in (first, second):
+        reopened = desk.action("select", card["batch"]["id"])
+        assert reopened["batch"] == card["batch"] and reopened["summary"] == card["summary"]
+        assert reopened["lang"] == "hi"
+
+    draft = desk.action("handover")
+    switched = desk.post("language", json={"lang": "te", "revision": draft["revision"]})
+    assert switched["lang"] == "te" and switched["dialog"] == draft["dialog"]
+    stale = desk.client.post("/api/settlement/language", headers=desk.auth,
+                            json={"lang": "hi", "revision": draft["revision"]})
+    assert stale.status_code == 409
+    assert desk.say("పది")["dialog"]["proposal_id"]
+
+
+@pytest.mark.parametrize("lang,job,contractor,register,warning", [
+    ("hi", "पाँच पीस बारह रुपये शनिवार सिलाई", "ठेकेदार बोल रहे हैं", "मैं ठेकेदार का रजिस्टर पढ़ रही हूँ",
+     "काम की पर्ची में पाँच पीस हैं। ठेकेदार के हिसाब में पच्चीस पीस हैं।"),
+    ("te", "ఐదు పీసులు పన్నెండు రూపాయలు శనివారం కుట్టుపని", "కాంట్రాక్టర్ చెప్తున్నారు", "రిజిస్టర్ చూసి చెప్తున్నాను",
+     "పని చీటీలో ఐదు పీసులు ఉన్నాయి. కాంట్రాక్టర్ లెక్కలో ఇరవై ఐదు పీసులు ఉన్నాయి."),
+])
+def test_spoken_sources_and_mismatch_readback(monkeypatch, tmp_path, lang, job, contractor, register, warning):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    desk, p = Desk(TestClient(create_app()), lang), phrases[lang]
+    desk.say(job)
+    assigned = desk.say(p["yes"])
+    assert desk.say(contractor)["dialog"]["role"] == "contractor"
+    assert desk.say(register)["dialog"]["role"] == "register"
+    proposal = desk.say(p["account"])
+    assert warning in proposal["reply"][lang]
+    assert proposal["dialog"]["proposal_id"] and proposal["summary"] == assigned["summary"]
+    assert desk.say(p["no"])["summary"] == assigned["summary"]
+
+    desk.say(contractor)
+    proposal = desk.say(p["account"])
+    assert warning in proposal["reply"][lang]
+    saved = desk.say(p["yes"])
+    assert saved["summary"]["assessment_role"] == "contractor"
+    assert saved["summary"]["count_check"] == {"basis": "assignment", "recorded": 5, "reported": 25}
+    assert not saved["summary"]["count_conflict"]
+    assert warning in desk.action("summary")["reply"][lang]
+    slip = ok(desk.client.get("/api/settlement/slip", headers=desk.auth))
+    assert warning in slip["readback"][lang] and slip["summary"]["count_check"] == saved["summary"]["count_check"]
+
+    desk.action("worker")
+    desk.say(p["handover"])
+    resolved = desk.say(p["yes"])
+    assert resolved["summary"]["count_check"] is None
 
 
 def test_stale_and_duplicate_confirmation(monkeypatch, tmp_path):
@@ -213,6 +314,7 @@ def test_schedule_unknown_and_conflicting_claims():
               {"id": "a", "kind": "assessment", "role": "register", "data": {"accepted": 21}, "replaces": None}]
     state = reconcile(events)
     assert state["count_conflict"] and state["assessment_role"] == "register"
+    assert state["count_check"] == {"basis": "handover", "recorded": 20, "reported": 21}
     assert state["deduction_paise"] is None and state["contractor_net_paise"] is None
     assert state["received_paise"] is None
 
@@ -241,7 +343,10 @@ def test_settlement_real_bundled_engines(monkeypatch, tmp_path, lang):
     assert "25" in handover["reply"]["en"], (handover["heard"], handover["reply"]["en"])
     result = desk.say(p["yes"], real=True)
     assert result["summary"]["handover"] == 25, (result["heard"], result["reply"]["en"])
-    desk.action("contractor")
+    register = desk.say("ठेकेदार का रजिस्टर पढ़ रही हूँ" if lang == "hi" else "రిజిస్టర్ చూసి చెప్తున్నాను", real=True)
+    assert register["dialog"]["role"] == "register", register["heard"]
+    contractor = desk.say("ठेकेदार बोल रहे हैं" if lang == "hi" else "కాంట్రాక్టర్ చెప్తున్నారు", real=True)
+    assert contractor["dialog"]["role"] == "contractor", contractor["heard"]
     result = desk.say(p["account"], real=True)
     assert result["dialog"]["proposal_id"], (result["heard"], result["reply"]["en"])
     result = desk.say(p["yes"], real=True)

@@ -17,6 +17,7 @@ export type Summary = {
   expected_paise: number | null; accepted_paise: number | null; pending_paise: number | null;
   disputed_paise: number | null; contractor_net_paise: number | null; received_paise: number | null;
   unclassified: number | null; count_conflict: boolean; missing: string[]; events: LedgerEvent[];
+  count_check: { basis: "assignment" | "handover"; recorded: number; reported: number } | null;
 };
 export type SettlementState = {
   batch: Batch | null; batches: Batch[]; lang: Lang; revision: number; reply: Reply;

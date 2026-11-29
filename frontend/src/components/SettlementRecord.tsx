@@ -15,15 +15,12 @@ export function localDate(value: string, lang: Lang, time = false): string {
 export function RecordTotals({ summary: s, lang }: { summary: Summary; lang: Lang }) {
   const count = (value: number | null | undefined) => value ?? "—";
   const state = s.deduction_status === "disputed" ? "disputedStatus" : s.deduction_status;
-  const reported = s.accepted == null ? null : s.accepted + (s.pending ?? 0) + (s.disputed ?? 0);
-  const assigned = s.terms.quantity;
-  const exceedsAssigned = s.handover == null && assigned != null && reported != null && reported > assigned;
-  const checkCounts = s.count_conflict || exceedsAssigned;
+  const check = s.count_check;
   return <>
-    {checkCounts && <div className="ps-caution ps-count-check" role="status">
+    {check && <div className="ps-caution ps-count-check" role="status">
       <strong>{say(lang, "checkBothCounts")}</strong>
-      <p>{say(lang, s.count_conflict ? "delivered" : "terms")}: {s.handover ?? assigned} · {say(lang, "reportedCount")}: {reported}</p>
-      {exceedsAssigned && <p>{say(lang, "handoverMissing")}</p>}
+      <p>{say(lang, check.basis === "handover" ? "delivered" : "terms")}: {check.recorded} · {say(lang, "reportedCount")}: {check.reported}</p>
+      {check.basis === "assignment" && <p>{say(lang, "handoverMissing")}</p>}
     </div>}
     {!!s.unclassified && <p className="ps-caution" role="status">{say(lang, "unclassified")}: {s.unclassified}</p>}
     <div className="ps-record-grid">

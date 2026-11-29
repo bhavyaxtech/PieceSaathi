@@ -12,10 +12,12 @@ IST = timezone(timedelta(hours=5, minutes=30))
 GUIDED_MODES = {"job", "handover", "assessment"}
 EXAMPLES = {
     "hi": {"job": "पच्चीस पीस बारह रुपये", "quantity": "पच्चीस पीस", "rate": "बारह रुपये",
+           "source": "ठेकेदार बोल रहे हैं", "worker": "कामगार का हिसाब",
            "due": "शनिवार", "description": "सिलाई", "handover": "पच्चीस पीस दिए", "delivered": "पच्चीस पीस दिए",
            "assessment": "बीस मंजूर", "accepted": "बीस मंजूर", "pending": "पाँच पेंडिंग", "deduction": "तीस रुपये कटौती",
            "payment": "पचास रुपये मिले", "review": "कटौती गलत है", "confirm": "हाँ जी", "summary": "कितना बाकी है"},
     "te": {"job": "ఇరవై ఐదు పీసులు పన్నెండు రూపాయలు", "quantity": "ఇరవై ఐదు పీసులు", "rate": "పన్నెండు రూపాయలు",
+           "source": "కాంట్రాక్టర్ చెప్తున్నారు", "worker": "పనివారి లెక్క",
            "due": "శనివారం", "description": "కుట్టుపని", "handover": "ఈరోజు ఇరవై ఐదు పీసులు ఇచ్చాను", "delivered": "ఈరోజు ఇరవై ఐదు పీసులు ఇచ్చాను",
            "assessment": "ఇరవై అంగీకరించారు", "accepted": "ఇరవై అంగీకరించారు", "pending": "ఐదు పెండింగ్",
            "deduction": "ముప్పై రూపాయలు కోత", "payment": "రెండు వందల పది రూపాయలు వచ్చాయి",
@@ -53,6 +55,10 @@ def _present(value):
     role = draft.get("role", "worker")
     guide = _guide_step(value, mode)
     key = "confirm" if draft.get("proposal_id") else draft.get("ask") or mode or guide
+    if not mode and guide == "assessment" and role == "worker":
+        key = "source"
+    elif not mode and guide == "handover" and role != "worker":
+        key = "worker"
     value["guide"] = guide
     value["example"] = EXAMPLES[lang].get(key)
     value["dialog"] = {"mode": mode, "role": role, "ask": draft.get("ask"), "proposal_id": draft.get("proposal_id")}

@@ -18,6 +18,16 @@ def current_events(events: list[dict]) -> dict[str, dict]:
     return {event["id"]: event for event in events if event["id"] not in replaced}
 
 
+def count_check(assigned, handover, assessment):
+    if assessment.get("accepted") is None:
+        return None
+    recorded = handover if handover is not None else assigned
+    reported = sum(assessment.get(key) or 0 for key in ("accepted", "pending", "disputed"))
+    if recorded is None or reported <= recorded:
+        return None
+    return {"basis": "handover" if handover is not None else "assignment", "recorded": recorded, "reported": reported}
+
+
 def reconcile(events: list[dict]) -> dict:
     active = current_events(events)
     by_kind = {event["kind"]: event for event in active.values()}
@@ -38,10 +48,9 @@ def reconcile(events: list[dict]) -> dict:
     has_payment = "payment" in by_kind
     missing = [key for key, value in (("handover", handover), ("accepted", accepted)) if value is None]
     remainder = None
-    count_conflict = False
+    check = count_check(terms.get("quantity"), handover, data("assessment"))
     if handover is not None and accepted is not None:
         remainder = handover - accepted - (pending or 0) - (disputed or 0)
-        count_conflict = remainder < 0
         if remainder > 0:
             missing.append("unclassified")
 
@@ -60,6 +69,6 @@ def reconcile(events: list[dict]) -> dict:
         "pending_paise": value(pending), "disputed_paise": value(disputed),
         "contractor_net_paise": net, "received_paise": received if has_payment else None,
         "unclassified": max(0, remainder) if remainder is not None else None,
-        "count_conflict": count_conflict, "missing": missing,
+        "count_conflict": check is not None and check["basis"] == "handover", "count_check": check, "missing": missing,
         "events": events,
     }

@@ -2,7 +2,7 @@ from dataclasses import asdict
 import re
 from uuid import uuid4
 
-from .domain import MAX_RUPEES, Change, current_events
+from .domain import MAX_RUPEES, Change, count_check, current_events
 from .language import SPOKEN_LABELS, TERMS, extract, money, normalize, number, spoken_date
 
 COPY = {
@@ -34,7 +34,8 @@ COPY = {
     "card_saved": ("Job card #{number} saved", "काम की पर्ची #{number} दर्ज हो गई", "పని చీటీ #{number} సేవ్ అయింది"),
     "missing_work": ("Work assignment or handover is still missing.", "काम का विवरण या सौंपे गए पीस अभी दर्ज नहीं हैं।", "పని వివరాలు లేదా అప్పగించిన పీసులు ఇంకా నమోదు కాలేదు."),
     "missing_other": ("The contractor’s accepted count is missing.", "ठेकेदार की तरफ से मंजूर पीस की संख्या दर्ज नहीं है।", "కాంట్రాక్టర్ అంగీకరించిన పీసుల సంఖ్య ఇంకా నమోదు కాలేదు."),
-    "count_conflict": ("The contractor’s counts add up to more than the worker recorded handing over. Please review both accounts.", "ठेकेदार की गिनती सौंपे गए पीस से ज़्यादा है। दोनों हिसाब फिर देखिए।", "కాంట్రాక్టర్ లెక్క అప్పగించిన పీసుల కంటే ఎక్కువగా ఉంది. రెండు లెక్కలు మళ్లీ చూడండి."),
+    "count_assignment": ("The job card says {recorded} pieces. The contractor reported {reported} pieces. Check how many pieces the worker actually handed over.", "काम की पर्ची में {recorded} पीस हैं। ठेकेदार के हिसाब में {reported} पीस हैं। जाँचें कि कामगार ने कितने पीस सौंपे।", "పని చీటీలో {recorded} పీసులు ఉన్నాయి. కాంట్రాక్టర్ లెక్కలో {reported} పీసులు ఉన్నాయి. పనివారు ఎన్ని పీసులు అప్పగించారో చూసుకోండి."),
+    "count_handover": ("The worker recorded handing over {recorded} pieces. The contractor reported {reported} pieces. Please check both counts.", "कामगार ने {recorded} पीस सौंपने की बात दर्ज की है। ठेकेदार के हिसाब में {reported} पीस हैं। दोनों गिनतियाँ जाँचें।", "పనివారు అప్పగించినవి {recorded} పీసులు. కాంట్రాక్టర్ లెక్కలో {reported} పీసులు ఉన్నాయి. రెండు లెక్కలు చూసుకోండి."),
     "unclassified": ("{count} pieces still need a status.", "{count} पीस की स्थिति अभी साफ़ नहीं है।", "{count} పీసుల స్థితి ఇంకా తెలియదు."),
     "unknown_deduction": ("The contractor’s deduction amount is unknown.", "ठेकेदार की कटौती की रकम अभी पता नहीं है।", "కాంట్రాక్టర్ కోత మొత్తం ఇంకా తెలియదు."),
     "payment_unknown": ("No receipt has been confirmed.", "रकम मिलने की पुष्टि अभी नहीं हुई।", "డబ్బు అందిందని ఇంకా నిర్ధారించలేదు."),
@@ -42,6 +43,7 @@ COPY = {
     "expected": ("Expected if all pieces are accepted: {amount}.", "सारे पीस मंजूर हों तो {amount}।", "అన్ని పీసులు అంగీకరిస్తే {amount}."),
     "contractor_net": ("The contractor’s account comes to {amount}.", "ठेकेदार के हिसाब में {amount} हैं।", "కాంట్రాక్టర్ లెక్క ప్రకారం {amount}."),
     "ask_confirm": ("Save this? Say yes or no.", "दर्ज कर दूँ? हाँ जी, या नहीं कहिए।", "నమోదు చేయనా? అవును లేదా కాదు అని చెప్పండి."),
+    "ask_confirm_report": ("Say yes to save this as the reported count, or say no to discard it and check the numbers.", "यह बताई गई गिनती दर्ज करने के लिए हाँ कहिए। फिर से जाँचने के लिए नहीं कहिए।", "చెప్పిన లెక్కను నమోదు చేయాలంటే అవును అనండి. మళ్లీ చూసుకోవాలంటే కాదు అనండి."),
     "whole_only": ("Please give a non-negative whole amount or count. Nothing was saved.", "पूरी संख्या बताइए। कोई ऋणात्मक संख्या नहीं। कुछ दर्ज नहीं हुआ।", "రుణ సంఖ్య లేకుండా పూర్ణ సంఖ్య చెప్పండి. ఏదీ నమోదు కాలేదు."),
     "amend": ("Change {old} to {new}.", "पहले {old}, अब {new}।", "ముందు {old}, ఇప్పుడు {new}."),
 }
@@ -96,6 +98,12 @@ def field_text(key, value, lang):
     return value
 
 
+def count_warning(check, lang):
+    return phrase(f'count_{check["basis"]}', lang,
+                  recorded=field_text("quantity", check["recorded"], lang),
+                  reported=field_text("quantity", check["reported"], lang))
+
+
 def summary_reply(summary, destination=None):
     def render(lang):
         def qty(value):
@@ -121,8 +129,8 @@ def summary_reply(summary, destination=None):
         for key in ("pending", "disputed"):
             if summary[key] is not None and summary[f"{key}_paise"] is not None:
                 parts.append(f'{label(key, lang)}: {qty(summary[key])}, {cash(summary[f"{key}_paise"])}.')
-        if summary["count_conflict"]:
-            parts.append(phrase("count_conflict", lang))
+        if summary["count_check"]:
+            parts.append(count_warning(summary["count_check"], lang))
         elif summary["unclassified"]:
             parts.append(phrase("unclassified", lang, count=qty(summary["unclassified"])))
         if summary["deduction_paise"] is not None:
@@ -159,7 +167,13 @@ def begin(command, dialog, summary):
     if command == "summary" or command == "slip":
         return dialog, summary_reply(summary, "slip" if command == "slip" and summary["terms"] else None)
     if command in LABELS and command in {"worker", "contractor", "register"}:
-        return {"role": command}, strings(lambda lang: phrase("switch", lang, role=phrase(command, lang), prompt=phrase("ready", lang)))
+        next_prompt = "ready"
+        if summary["terms"]:
+            if command == "worker" and summary["handover"] is None:
+                next_prompt = "delivered"
+            elif command in {"contractor", "register"} and summary["accepted"] is None:
+                next_prompt = "accepted"
+        return {"role": command}, strings(lambda lang: phrase("switch", lang, role=phrase(command, lang), prompt=phrase(next_prompt, lang)))
     if command not in REQUIRED and command != "new":
         return dialog, prompt("ready")
     if command == "new":
@@ -222,6 +236,8 @@ def _proposal(draft, summary, method):
     changes = _changes(draft, summary)
     if not changes:
         return {"role": draft["role"]}, prompt("ready")
+    assessment = next((event.data for event in changes if event.kind == "assessment"), {})
+    check = count_check(summary["terms"].get("quantity"), summary["handover"], assessment)
 
     def render(lang):
         facts = []
@@ -241,7 +257,10 @@ def _proposal(draft, summary, method):
                     previous = field_text(field, previous // 100 if key in keys else previous, lang)
                     display = phrase("amend", lang, old=previous, new=display)
                 facts.append(f"{label(field, lang)}: {display}")
-        return ". ".join([phrase(draft["role"], lang), *facts, phrase("ask_confirm", lang)])
+        readback = ". ".join([phrase(draft["role"], lang), *facts])
+        if check:
+            return f'{readback}. {count_warning(check, lang)} {phrase("ask_confirm_report", lang)}'
+        return f'{readback}. {phrase("ask_confirm", lang)}'
 
     readback = strings(render)
     return {**draft, "ask": None, "proposal_id": uuid4().hex, "input_method": method,
@@ -274,8 +293,8 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
         return (*begin("cancel", dialog, summary), [])
     if ask != "description" and ("unsupported_number" in cues or re.search(r"(?:^|\s)[-−]\d|\d\.\d", text)):
         return dialog, retry_prompt("whole_only", dialog), []
-    role_words = ({"कामगार": "worker", "ठेकेदार": "contractor", "रजिस्टर": "register"} if lang == "hi" else
-                  {"పనివారు": "worker", "కాంట్రాక్టర్": "contractor", "రిజిస్టర్": "register"})
+    role_words = ({"रजिस्टर": "register", "रजिस्‍टर": "register", "ठेकेदार": "contractor", "कामगार": "worker"} if lang == "hi" else
+                  {"రిజిస్టర్": "register", "పుస్తకం": "register", "కాంట్రాక్టర్": "contractor", "పనివారు": "worker", "పనివారి": "worker"})
     named_role = next((value for word, value in role_words.items() if word in words), None)
     if named_role and not mode and not cues & {"query", "fix", "handover", "payment", "accepted", "deduction", "quantity"}:
         return (*begin(named_role, dialog, summary), [])

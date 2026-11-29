@@ -61,7 +61,7 @@ export function Settlement() {
   }
 
   async function send(work: (key: string, revision: number) => Promise<SettlementState>, revision = state?.revision) {
-    if (!token || revision == null || busy) return;
+    if (!token || revision == null || busy) return false;
     audio.stop();
     setBusy(true);
     setError(null);
@@ -70,14 +70,16 @@ export function Settlement() {
       setState(next);
       if (next.reply.destination === "slip" && next.batch) {
         window.location.assign(`/settlement-slip?batch=${encodeURIComponent(next.batch.id)}`);
-        return;
+      } else {
+        void audio.play(() => settlement.audio(token, next.revision));
       }
-      void audio.play(() => settlement.audio(token, next.revision));
+      return true;
     } catch (err) {
       if (err instanceof SettlementError && err.status === 409) {
         try { setState(await settlement.state(token)); setError("changed"); }
         catch { setError("unavailable"); }
       } else setError("unavailable");
+      return false;
     } finally { setBusy(false); }
   }
 
@@ -94,7 +96,6 @@ export function Settlement() {
   const chooseSource = !draft && state?.guide === "assessment";
   const needsSource = chooseSource && state.dialog.role === "worker";
   const needsWorker = !draft && state?.guide === "handover" && state.dialog.role !== "worker";
-  const needsRole = needsSource || needsWorker;
   const canSkip = state?.dialog.ask === "due" || state?.dialog.ask === "description";
   const status = busy ? "processing" : recorder.phase === "starting" ? "starting" : recorder.phase === "recording" ? "recording" : audio.speaking ? "speaking" : "idle";
   const action = (command: Command, batch?: string) => send((key, revision) => settlement.action(key, revision, command, batch));
@@ -146,15 +147,13 @@ export function Settlement() {
           </div>}
           {needsWorker && <div className="ps-guide-actions"><button type="button" disabled={editLocked}
             onClick={() => void action("worker")}>{l("guideWorker")}</button></div>}
-          {!needsRole && <>
-            {state.example && (state.dialog.proposal_id
-              ? <p className="ps-example"><span>{l("spokenExample")}</span><strong>{state.example}</strong></p>
-              : <button type="button" className="ps-example" disabled={locked} onClick={() => void inputTurn(null)}>
-                <span>{l("example")}</span><strong>{state.example}</strong></button>)}
-            <div className="ps-mic-stage"><button type="button" className={`ps-mic ps-mic-${status}`} disabled={blocked || busy}
-              onClick={mic} aria-label={l(status)}>{recorder.phase === "idle" ? <MicIcon size={38} /> : <StopIcon size={30} />}</button>
-              <strong role="status" aria-live="polite">{l(status)}</strong></div>
-          </>}
+          {state.example && (state.dialog.proposal_id
+            ? <p className="ps-example"><span>{l("spokenExample")}</span><strong>{state.example}</strong></p>
+            : <button type="button" className="ps-example" disabled={locked} onClick={() => void inputTurn(null)}>
+              <span>{l("example")}</span><strong>{state.example}</strong></button>)}
+          <div className="ps-mic-stage"><button type="button" className={`ps-mic ps-mic-${status}`} disabled={blocked || busy}
+            onClick={mic} aria-label={l(status)}>{recorder.phase === "idle" ? <MicIcon size={38} /> : <StopIcon size={30} />}</button>
+            <strong role="status" aria-live="polite">{l(status)}</strong></div>
           {!draft && state.guide === "summary" && <div className="ps-guide-actions">
             <button type="button" disabled={editLocked} onClick={() => void action("summary")}>{l("summary")}</button>
           </div>}
@@ -170,12 +169,18 @@ export function Settlement() {
             <button type="button" className="ps-voice-link" disabled={locked} onClick={() => void action("cancel")}>{l("cancel")}</button>
           </div>}
           {state.heard && <details className="ps-fallback"><summary>{l("heard")}</summary><p>{state.heard}</p></details>}
-          {!needsRole && <details className="ps-fallback"><summary>{l("type")}</summary><p>{l("hint")}</p>
-            <form onSubmit={event => { event.preventDefault(); const input = fallback.trim(); if (input && !locked) { setFallback(""); void inputTurn(input); } }}>
+          <details className="ps-fallback"><summary>{l("type")}</summary><p>{l("hint")}</p>
+            <form onSubmit={async event => {
+              event.preventDefault();
+              const submitted = fallback;
+              if (!locked && submitted.trim() && await inputTurn(submitted.trim())) {
+                setFallback(current => current === submitted ? "" : current);
+              }
+            }}>
               <input maxLength={300} aria-label={l("type")} value={fallback} onChange={event => setFallback(event.target.value)} />
               <button type="submit" disabled={locked || !fallback.trim()}>{l("send")}</button>
             </form>
-          </details>}
+          </details>
         </section>
         <div className="ps-register">
           <section className="ps-paper ps-tools">

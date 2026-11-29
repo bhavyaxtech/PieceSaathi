@@ -12,6 +12,8 @@ Committed events hold terms, handover, assessment, deduction, review, or payment
 
 Money uses integer paise. Whole-rupee speech input and derived spoken values are bounded to the supported vocabulary. Amounts are reported under distinct headings: expected at full acceptance, accepted value, pending value, disputed value, reported deduction and contractor net, and worker-confirmed receipts. An absent deduction remains unknown, so the contractor net is unknown until a deduction or explicit zero is supplied. Missing classifications are flagged, and counts that exceed the recorded handover are reported rather than reconciled silently. The slip and speech use the same server calculation. Slip audio refuses a stale revision.
 
+`summary.count_check` reports the comparison basis (`assignment` or `handover`), the recorded count, and the contractor’s total when it exceeds that count. The app uses the assigned quantity until the worker records a handover. An assessment that exceeds the recorded count includes the warning in its confirmation readback. Confirming it saves a reported claim and leaves the worker’s count intact.
+
 ## API and concurrency
 
 `POST /api/settlement/sessions` accepts `lang: hi|te` and returns a bearer token and state. Subsequent requests use `Authorization: Bearer …`.
@@ -20,7 +22,9 @@ Money uses integer paise. Whole-rupee speech input and derived spoken values are
 - `POST /language` accepts `revision` and `lang: hi|te`. It updates the current session's language for the UI, input and readback while retaining its active batch, saved batches and pending dialog.
 - `POST /action` changes role, starts or cancels a draft, selects a saved batch, or reads the summary. `new` starts a worker draft for a separate job card. It does not book financial changes.
 - `POST /turn` accepts one multipart input (`audio`, `text` or the labelled `sample`) and a `revision`. As with audio, a text turn must pass through confirmation. The sample is synthesized using the bundled engine and passed through real STT.
+  At Step 3, the speaker can name the contractor or register as the source before entering numbers. The resulting readback names the selected source.
 - `POST /confirm` accepts the revision, exact proposal ID and `yes|no`. Voice confirmation uses the same finalization logic. A repeated committed proposal is idempotent.
+  Confirming a new job makes its card active and returns a readback that names the saved card number.
 - `GET /slip?batch=…` returns an owned batch and its summary. `GET /audio?revision=…` synthesizes the matching readback in memory. Optional `batch` reads the slip summary at that revision. New records do not use the legacy public WAV cache.
 
 The client captures the revision before recording. The service checks it before and after recognition and applies changes in one transaction. A stale turn returns 409. A failed audio decode or an incomplete record re-prompts without committing the draft.
