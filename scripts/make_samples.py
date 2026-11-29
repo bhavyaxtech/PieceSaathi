@@ -53,15 +53,17 @@ def _build_hindi_samples() -> None:
 
 def _build_telugu_samples() -> None:
     from piper import PiperVoice
+    from piper.config import SynthesisConfig
 
     voice = PiperVoice.load(TELUGU_VOICE)
+    config = SynthesisConfig(length_scale=1.1, noise_scale=0.0, noise_w_scale=0.0)
     directory = SAMPLES_DIR / "te"
     directory.mkdir(parents=True, exist_ok=True)
     manifest = []
     for sample_id, label_hi, label_te, label_en, for_state in TELUGU_SAMPLES:
         wav = directory / f"{sample_id}.wav"
         with wave.open(str(wav), "wb") as audio:
-            voice.synthesize_wav(label_te, audio)
+            voice.synthesize_wav(label_te, audio, syn_config=config)
         with wave.open(str(wav), "rb") as audio:
             if not audio.readframes(1):
                 raise ValueError(f"Empty Telugu sample: {sample_id}")

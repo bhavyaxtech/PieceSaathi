@@ -250,7 +250,9 @@ def test_sample_builder_preserves_hindi_and_requires_nonempty_telugu(monkeypatch
             loads.append(path)
             return cls()
 
-        def synthesize_wav(self, text, output):
+        def synthesize_wav(self, text, output, *, syn_config):
+            assert syn_config.length_scale == 1.1
+            assert syn_config.noise_scale == syn_config.noise_w_scale == 0.0
             texts.append(text)
             output.setnchannels(1)
             output.setsampwidth(2)
@@ -258,6 +260,7 @@ def test_sample_builder_preserves_hindi_and_requires_nonempty_telugu(monkeypatch
             output.writeframes(b"" if self.empty else bytes(2))
 
     monkeypatch.setitem(sys.modules, "piper", SimpleNamespace(PiperVoice=PiperVoice))
+    monkeypatch.setitem(sys.modules, "piper.config", SimpleNamespace(SynthesisConfig=SimpleNamespace))
     with pytest.raises(ValueError, match="Empty Telugu sample: sat_qty"):
         builder.main()
     assert not (tmp_path / "te" / "manifest.json").exists()
