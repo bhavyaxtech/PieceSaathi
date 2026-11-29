@@ -9,6 +9,7 @@ from ..voice import stt, tts
 from . import dialog, store
 
 IST = timezone(timedelta(hours=5, minutes=30))
+GUIDED_MODES = {"job", "handover", "assessment"}
 EXAMPLES = {
     "hi": {"job": "पच्चीस पीस बारह रुपये", "quantity": "पच्चीस पीस", "rate": "बारह रुपये",
            "due": "शनिवार", "description": "सिलाई", "handover": "पच्चीस पीस दिए", "delivered": "पच्चीस पीस दिए",
@@ -34,13 +35,25 @@ def open_session(token):
             yield db, row
 
 
+def _guide_step(value, mode):
+    if mode in GUIDED_MODES:
+        return mode
+    if not value["batch"]:
+        return "job"
+    if value["summary"]["handover"] is None:
+        return "handover"
+    if value["summary"]["accepted"] is None:
+        return "assessment"
+    return "summary"
+
+
 def _present(value):
     draft, lang = value["dialog"], value["lang"]
     mode = draft.get("mode")
     role = draft.get("role", "worker")
-    key = "confirm" if draft.get("proposal_id") else draft.get("ask") or mode or (
-        "assessment" if role != "worker" and value["batch"] else "summary" if value["batch"] else "job"
-    )
+    guide = _guide_step(value, mode)
+    key = "confirm" if draft.get("proposal_id") else draft.get("ask") or mode or guide
+    value["guide"] = guide
     value["example"] = EXAMPLES[lang].get(key)
     value["dialog"] = {"mode": mode, "role": role, "ask": draft.get("ask"), "proposal_id": draft.get("proposal_id")}
     if not value["reply"]:
@@ -64,8 +77,23 @@ def _check(row, revision):
 def _apply(db, row, value, draft, reply, changes):
     active_batch = row["active_batch"]
     if changes:
-        active_batch = store.commit(db, row, value["dialog"], reply, changes)
+        confirmed = value["dialog"]
+        if confirmed["new_batch"] or not active_batch:
+            active_batch, number = store.create_batch(db, row["id"])
+            reply = dialog.prompt("card_saved", number=number)
+        store.commit(db, row, confirmed, reply, active_batch, changes)
     store.set_state(db, row, draft, reply, active_batch)
+
+
+def switch_language(token, revision, lang):
+    with open_session(token) as (db, row):
+        _check(row, revision)
+        if lang != row["lang"]:
+            store.set_language(db, row, lang)
+            row = store.session(db, token)
+        value = _present(store.view(db, row))
+        value["reply"].pop("destination", None)
+        return value
 
 
 def turn(token, revision, *, audio=None, sample=False, text=None):

@@ -15,6 +15,10 @@ class Start(BaseModel):
     lang: Lang
 
 
+class LanguageChange(Start):
+    revision: int = Field(ge=0)
+
+
 class Action(BaseModel):
     revision: int = Field(ge=0)
     command: Literal["new", "job", "handover", "assessment", "deduction", "review", "payment", "worker", "contractor", "register", "summary", "slip", "cancel", "select"]
@@ -45,6 +49,11 @@ def create(body: Start, response: Response):
 def state(response: Response, authorization: str | None = Header(None)):
     response.headers["Cache-Control"] = "no-store"
     return service.state(_token(authorization))
+
+
+@router.post("/language")
+def switch_language(body: LanguageChange, authorization: str | None = Header(None)):
+    return service.switch_language(_token(authorization), body.revision, body.lang)
 
 
 @router.post("/action")

@@ -8,44 +8,48 @@ export function amount(value: number | null | undefined): string {
 
 export function localDate(value: string, lang: Lang, time = false): string {
   return new Intl.DateTimeFormat(lang === "hi" ? "hi-IN" : "te-IN", {
-    dateStyle: "medium", ...(time ? { timeStyle: "short" } : {}), timeZone: "Asia/Kolkata",
+    dateStyle: "medium", ...(time ? { timeStyle: "short", hourCycle: "h23" } : {}), timeZone: "Asia/Kolkata",
   }).format(new Date(value));
-}
-
-export function Caption({ lang, label }: { lang: Lang; label: SettlementCopy }) {
-  return <><span lang={lang}>{say(lang, label)}</span><small lang="en">{say("en", label)}</small></>;
 }
 
 export function RecordTotals({ summary: s, lang }: { summary: Summary; lang: Lang }) {
   const count = (value: number | null | undefined) => value ?? "—";
   const state = s.deduction_status === "disputed" ? "disputedStatus" : s.deduction_status;
+  const reported = s.accepted == null ? null : s.accepted + (s.pending ?? 0) + (s.disputed ?? 0);
+  const assigned = s.terms.quantity;
+  const exceedsAssigned = s.handover == null && assigned != null && reported != null && reported > assigned;
+  const checkCounts = s.count_conflict || exceedsAssigned;
   return <>
+    {checkCounts && <div className="ps-caution ps-count-check" role="status">
+      <strong>{say(lang, "checkBothCounts")}</strong>
+      <p>{say(lang, s.count_conflict ? "delivered" : "terms")}: {s.handover ?? assigned} · {say(lang, "reportedCount")}: {reported}</p>
+      {exceedsAssigned && <p>{say(lang, "handoverMissing")}</p>}
+    </div>}
+    {!!s.unclassified && <p className="ps-caution" role="status">{say(lang, "unclassified")}: {s.unclassified}</p>}
     <div className="ps-record-grid">
       <section className="ps-paper">
-        <h2><Caption lang={lang} label="workerSource" /></h2>
+        <h2>{say(lang, "workerSource")}</h2>
         <dl>
-          <div><dt><Caption lang={lang} label="terms" /></dt><dd>{count(s.terms.quantity)}</dd></div>
-          <div><dt><Caption lang={lang} label="rate" /></dt><dd>{amount(s.terms.rate_paise)}</dd></div>
-          <div><dt><Caption lang={lang} label="due" /></dt><dd>{s.terms.due ? localDate(s.terms.due, lang) : "—"}</dd></div>
-          <div><dt><Caption lang={lang} label="expected" /></dt><dd>{amount(s.expected_paise)}</dd></div>
-          <div><dt><Caption lang={lang} label="delivered" /></dt><dd>{count(s.handover)}</dd></div>
-          <div className="ps-line-strong"><dt><Caption lang={lang} label="received" /></dt><dd>{amount(s.received_paise)}</dd></div>
+          <div><dt>{say(lang, "terms")}</dt><dd>{count(s.terms.quantity)}</dd></div>
+          <div><dt>{say(lang, "rate")}</dt><dd>{amount(s.terms.rate_paise)}</dd></div>
+          <div><dt>{say(lang, "due")}</dt><dd>{s.terms.due ? localDate(s.terms.due, lang) : "—"}</dd></div>
+          <div><dt>{say(lang, "expected")}</dt><dd>{amount(s.expected_paise)}</dd></div>
+          <div><dt>{say(lang, "delivered")}</dt><dd>{count(s.handover)}</dd></div>
+          <div className="ps-line-strong"><dt>{say(lang, "received")}</dt><dd>{amount(s.received_paise)}</dd></div>
         </dl>
       </section>
       <section className="ps-paper">
-        <h2><Caption lang={lang} label="assessment" /></h2>
-        {s.assessment_role && <p className="ps-source"><Caption lang={lang} label={roleSource(s.assessment_role)} /></p>}
+        <h2>{say(lang, "assessment")}</h2>
+        {s.assessment_role && <p className="ps-source">{say(lang, roleSource(s.assessment_role))}</p>}
         <dl>
-          <div><dt><Caption lang={lang} label="accepted" /></dt><dd>{count(s.accepted)} <small>{amount(s.accepted_paise)}</small></dd></div>
-          <div><dt><Caption lang={lang} label="pending" /></dt><dd>{count(s.pending)} <small>{amount(s.pending_paise)}</small></dd></div>
-          <div><dt><Caption lang={lang} label="disputed" /></dt><dd>{count(s.disputed)} <small>{amount(s.disputed_paise)}</small></dd></div>
-          <div><dt><Caption lang={lang} label="deduction" />{s.deduction_role && <small>{say(lang, roleSource(s.deduction_role))}</small>}</dt><dd>{amount(s.deduction_paise)}{s.deduction_paise != null && <small className={`ps-status ps-status-${state}`}>{say(lang, state)}</small>}</dd></div>
-          <div className="ps-line-strong"><dt><Caption lang={lang} label="contractorNet" /></dt><dd>{amount(s.contractor_net_paise)}</dd></div>
+          <div><dt>{say(lang, "accepted")}</dt><dd>{count(s.accepted)} <small>{amount(s.accepted_paise)}</small></dd></div>
+          <div><dt>{say(lang, "pending")}</dt><dd>{count(s.pending)} <small>{amount(s.pending_paise)}</small></dd></div>
+          <div><dt>{say(lang, "disputed")}</dt><dd>{count(s.disputed)} <small>{amount(s.disputed_paise)}</small></dd></div>
+          <div><dt>{say(lang, "deduction")}{s.deduction_role && <small>{say(lang, roleSource(s.deduction_role))}</small>}</dt><dd>{amount(s.deduction_paise)}{s.deduction_paise != null && <small className={`ps-status ps-status-${state}`}>{say(lang, state)}</small>}</dd></div>
+          <div className="ps-line-strong"><dt>{say(lang, "contractorNet")}</dt><dd>{amount(s.contractor_net_paise)}</dd></div>
         </dl>
       </section>
     </div>
-    {s.count_conflict && <p className="ps-caution" role="status">{say(lang, "countConflict")}</p>}
-    {!!s.unclassified && <p className="ps-caution" role="status">{say(lang, "unclassified")}: {s.unclassified}</p>}
   </>;
 }
 
@@ -65,7 +69,7 @@ function valueText(value: string | number | null | undefined, key: string, lang:
 
 export function EventHistory({ events, lang }: { events: LedgerEvent[]; lang: Lang }) {
   return <section className="ps-paper ps-history">
-    <h2><Caption lang={lang} label="history" /></h2>
+    <h2>{say(lang, "history")}</h2>
     <ol>{[...events].reverse().map(event => {
       const prior = events.find(other => other.id === event.replaces);
       return <li key={event.id}>

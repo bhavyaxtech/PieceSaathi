@@ -16,8 +16,9 @@ Money uses integer paise. Whole-rupee speech input and derived spoken values are
 
 `POST /api/settlement/sessions` accepts `lang: hi|te` and returns a bearer token and state. Subsequent requests use `Authorization: Bearer …`.
 
-- `GET /state` reads the active batch, revision, normalized dialog status, current readback and committed summary.
-- `POST /action` changes role, starts or cancels a draft, selects a saved batch, or reads the summary. It does not book financial changes.
+- `GET /state` reads the active batch, revision, normalized dialog status, current readback and committed summary. The `guide` field identifies the current voice step (`job`, `handover`, `assessment` or `summary`). An open draft for one of the recording steps takes precedence. Otherwise, the guide points to the first missing record, or the summary when all three records have been confirmed.
+- `POST /language` accepts `revision` and `lang: hi|te`. It updates the current session's language for the UI, input and readback while retaining its active batch, saved batches and pending dialog.
+- `POST /action` changes role, starts or cancels a draft, selects a saved batch, or reads the summary. `new` starts a worker draft for a separate job card. It does not book financial changes.
 - `POST /turn` accepts one multipart input (`audio`, `text` or the labelled `sample`) and a `revision`. As with audio, a text turn must pass through confirmation. The sample is synthesized using the bundled engine and passed through real STT.
 - `POST /confirm` accepts the revision, exact proposal ID and `yes|no`. Voice confirmation uses the same finalization logic. A repeated committed proposal is idempotent.
 - `GET /slip?batch=…` returns an owned batch and its summary. `GET /audio?revision=…` synthesizes the matching readback in memory. Optional `batch` reads the slip summary at that revision. New records do not use the legacy public WAV cache.

@@ -55,22 +55,27 @@ def test_complete_settlement_keeps_roles_and_history(monkeypatch, tmp_path, lang
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     client = TestClient(create_app())
     desk, p = Desk(client, lang), phrases[lang]
+    assert desk.state["guide"] == "job"
     draft = desk.say(p["job"])
-    assert draft["dialog"]["proposal_id"] and draft["summary"]["events"] == []
+    assert draft["guide"] == "job" and draft["dialog"]["proposal_id"] and draft["summary"]["events"] == []
     retry = desk.say("")
     assert retry["dialog"]["proposal_id"] == draft["dialog"]["proposal_id"]
     assert draft["reply"]["en"] in retry["reply"]["en"]
     assert desk.say(p["no"])["batch"] is None
     desk.say(p["job"])
-    assert desk.say(p["yes"])["summary"]["expected_paise"] == 30000
+    assigned = desk.say(p["yes"])
+    assert assigned["summary"]["expected_paise"] == 30000
+    assert assigned["guide"] == "handover" and assigned["example"] == p["handover"]
     batch = desk.state["batch"]
-    desk.say(p["handover"])
-    desk.say(p["yes"])
+    assert desk.say(p["handover"])["guide"] == "handover"
+    assert desk.say(p["yes"])["guide"] == "assessment"
     assert desk.say(p["account"])["summary"]["accepted"] is None
     desk.action("contractor")
     first = desk.say(p["account"])
-    assert first["dialog"]["proposal_id"], first
-    discrepancy = desk.say(p["yes"])["summary"]
+    assert first["guide"] == "assessment" and first["dialog"]["proposal_id"], first
+    saved = desk.say(p["yes"])
+    assert saved["guide"] == "summary" and saved["example"] == p["summary"]
+    discrepancy = saved["summary"]
     assert (discrepancy["accepted"], discrepancy["pending"], discrepancy["deduction_paise"]) == (20, 5, 3000)
     assert discrepancy["received_paise"] is None
     desk.action("worker")
@@ -95,7 +100,9 @@ def test_complete_settlement_keeps_roles_and_history(monkeypatch, tmp_path, lang
     stranger = Desk(client, lang)
     assert client.get("/api/settlement/slip", headers=stranger.auth, params={"batch": batch["id"]}).status_code == 404
     assert client.get("/api/settlement/state").status_code == 401
-    desk.action("new")
+    desk.action("contractor")
+    new_draft = desk.action("new")
+    assert new_draft["guide"] == "job" and new_draft["dialog"]["role"] == "worker"
     desk.say(p["job"])
     another = desk.say(p["yes"])
     assert another["batch"]["number"] == 2 and another["summary"]["handover"] is None
@@ -114,6 +121,51 @@ def test_stale_and_duplicate_confirmation(monkeypatch, tmp_path):
     response = client.post("/api/settlement/turn", headers=desk.auth,
                            files={"revision": (None, str(draft["revision"])), "text": (None, "हाँ")})
     assert response.status_code == 409
+
+
+def test_switch_language_on_existing_register_preserves_cards_and_draft(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+    desk = Desk(client, "te")
+    for card in range(2):
+        if card:
+            desk.action("new")
+        desk.say(phrases["te"]["job"])
+        desk.say(phrases["te"]["yes"])
+    pending = desk.say(phrases["te"]["handover"])
+    assert pending["dialog"]["proposal_id"]
+
+    switched = desk.post("language", json={"lang": "hi", "revision": pending["revision"]})
+    assert switched["lang"] == "hi" and switched["example"] == phrases["hi"]["yes"]
+    assert switched["revision"] == pending["revision"] + 1
+    for key in ("batch", "batches", "dialog", "summary"):
+        assert switched[key] == pending[key]
+
+    reopened = TestClient(create_app())
+    assert ok(reopened.get("/api/settlement/state", headers=desk.auth)) == switched
+    stale = reopened.post("/api/settlement/language", headers=desk.auth,
+                          json={"lang": "te", "revision": pending["revision"]})
+    assert stale.status_code == 409
+
+    def render(text, *, lang):
+        assert lang == "hi" and text == switched["reply"]["hi"]
+        return b"RIFF"
+
+    def transcribe(audio, grammar, *, lang):
+        assert lang == "hi" and grammar == "SETTLEMENT_CONFIRM"
+        return phrases["hi"]["yes"]
+
+    monkeypatch.setattr(tts, "render_private", render)
+    monkeypatch.setattr(stt, "transcribe", transcribe)
+    audio = reopened.get("/api/settlement/audio", headers=desk.auth, params={"revision": switched["revision"]})
+    assert audio.content == b"RIFF"
+    saved = desk.post("turn", files={"revision": (None, str(switched["revision"])),
+                                     "audio": ("confirm.wav", b"RIFF", "audio/wav")})
+    assert saved["summary"]["handover"] == 25
+    old_card = desk.action("select", saved["batches"][1]["id"])
+    assert old_card["batch"]["number"] == 1 and old_card["lang"] == "hi"
+    restored = desk.post("language", json={"lang": "te", "revision": old_card["revision"]})
+    assert restored["lang"] == "te" and restored["batch"] == old_card["batch"]
 
 
 def test_fractional_amount_and_wrong_role_do_not_change_record(monkeypatch, tmp_path):

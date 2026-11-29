@@ -77,13 +77,19 @@ def set_state(db, row, draft, reply, active_batch):
                revision=revision+1 WHERE id=?""", (json.dumps(draft), json.dumps(reply), active_batch, row["id"]))
 
 
-def commit(db, row, draft, reply, changes: list[Change]) -> str:
-    batch_id = None if draft["new_batch"] else row["active_batch"]
-    if not batch_id:
-        batch_id = uuid4().hex
-        db.execute("""INSERT INTO settlement_batches (id,session_id,number,created_at) VALUES
-                   (?, ?, (SELECT COALESCE(MAX(number),0)+1 FROM settlement_batches WHERE session_id=?), ?)""",
-                   (batch_id, row["id"], row["id"], timestamp()))
+def set_language(db, row, lang):
+    db.execute("UPDATE settlement_sessions SET lang=?, revision=revision+1 WHERE id=?", (lang, row["id"]))
+
+
+def create_batch(db, session_id):
+    batch_id = uuid4().hex
+    number = db.execute("SELECT COALESCE(MAX(number),0)+1 FROM settlement_batches WHERE session_id=?", (session_id,)).fetchone()[0]
+    db.execute("INSERT INTO settlement_batches (id,session_id,number,created_at) VALUES (?,?,?,?)",
+               (batch_id, session_id, number, timestamp()))
+    return batch_id, number
+
+
+def commit(db, row, draft, reply, batch_id, changes: list[Change]) -> None:
     proposal = draft["proposal_id"]
     db.execute("INSERT INTO settlement_commits VALUES (?,?,?)", (proposal, row["id"], json.dumps(reply)))
     for change in changes:
@@ -93,4 +99,3 @@ def commit(db, row, draft, reply, changes: list[Change]) -> str:
                            ?, ?, ?, ?, ?, ?, ?)""",
                    (uuid4().hex, batch_id, batch_id, change.kind, change.role, draft["input_method"],
                     json.dumps(change.data, ensure_ascii=False), change.replaces, proposal, timestamp()))
-    return batch_id

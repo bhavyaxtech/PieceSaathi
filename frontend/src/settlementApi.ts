@@ -1,6 +1,7 @@
 import type { Lang } from "./i18n";
 
 export type Role = "worker" | "contractor" | "register";
+export type GuideStep = "job" | "handover" | "assessment" | "summary";
 export type Command = Role | "new" | "job" | "handover" | "assessment" | "deduction" | "review" | "payment" | "summary" | "slip" | "cancel" | "select";
 export type Batch = { id: string; number: number; created_at: string };
 export type Reply = Record<Lang | "en", string> & { destination?: "slip" | null };
@@ -19,7 +20,7 @@ export type Summary = {
 };
 export type SettlementState = {
   batch: Batch | null; batches: Batch[]; lang: Lang; revision: number; reply: Reply;
-  example: string | null; heard?: string | null; summary: Summary;
+  guide: GuideStep; example: string | null; heard?: string | null; summary: Summary;
   dialog: { role: Role; ask: string | null; mode: string | null; proposal_id: string | null };
 };
 export type Slip = { batch: Batch; summary: Summary; lang: Lang; generated_at: string; revision: number; readback: Reply };
@@ -61,6 +62,8 @@ async function json<T>(path: string, token?: string, body?: FormData | object): 
 export const settlement = {
   create: (lang: Lang) => json<{ token: string; state: SettlementState }>("/sessions", undefined, { lang }),
   state: (token: string) => json<SettlementState>("/state", token),
+  switchLanguage: (token: string, revision: number, lang: Lang) =>
+    json<SettlementState>("/language", token, { revision, lang }),
   action: (token: string, revision: number, command: Command, batch?: string) =>
     json<SettlementState>("/action", token, { revision, command, batch }),
   confirm: (token: string, revision: number, proposal_id: string, answer: "yes" | "no") =>

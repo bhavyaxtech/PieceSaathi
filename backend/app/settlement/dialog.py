@@ -3,7 +3,7 @@ import re
 from uuid import uuid4
 
 from .domain import MAX_RUPEES, Change, current_events
-from .language import TERMS, extract, money, number, spoken_date
+from .language import SPOKEN_LABELS, TERMS, extract, money, normalize, number, spoken_date
 
 COPY = {
     "welcome": ("Say the number of pieces and the rate for a new job.", "नए काम के लिए पीस और प्रति पीस की दर बताइए।", "కొత్త పని కోసం పీసుల సంఖ్య, పీసు ధర చెప్పండి."),
@@ -11,26 +11,27 @@ COPY = {
     "rate": ("How much per piece?", "एक पीस का कितना?", "ఒక్కో పీసుకు ఎంత?"),
     "due": ("When is it due? Say a day or say skip.", "काम कब देना है? दिन बताइए या कहिए छोड़ें।", "పని ఎప్పుడు ఇవ్వాలి? రోజు చెప్పండి లేదా వదిలేయండి అనండి."),
     "description": ("Say a short work description or say skip.", "काम का नाम बोलिए या कहिए छोड़ें।", "పని పేరు చెప్పండి లేదా వదిలేయండి అనండి."),
-    "delivered": ("How many pieces did you hand over?", "आपने कितने पीस दिए?", "మీరు ఎన్ని పీసులు ఇచ్చారు?"),
+    "delivered": ("How many pieces did you hand over?", "आपने कितने पीस सौंपे?", "పూర్తి చేసి అప్పగించిన పీసులు ఎన్ని?"),
     "accepted": ("How many pieces were accepted?", "कितने पीस मंजूर हुए?", "ఎన్ని పీసులు అంగీకరించారు?"),
-    "pending": ("How many pieces are pending? Say zero if none or say skip if unknown.", "कितने पीस बाकी हैं? कोई नहीं तो शून्य, पता नहीं तो कहिए छोड़ें।", "ఎన్ని పీసులు పెండింగ్‌లో ఉన్నాయి? లేకపోతే సున్నా, తెలియకపోతే వదిలేయండి అనండి."),
-    "remaining": ("What about the other {count} pieces? How many are still pending?", "बाकी {count} पीस में से कितने अभी बाकी हैं?", "మిగిలిన {count} పీసుల్లో ఎన్ని ఇంకా పెండింగ్‌లో ఉన్నాయి?"),
+    "pending": ("How many pieces are pending? Say zero if none or say skip if unknown.", "कितने पीस बाकी हैं? कोई नहीं तो शून्य, पता नहीं तो कहिए छोड़ें।", "ఇంకా తేలని పీసులు ఎన్ని? ఏవీ లేకపోతే సున్నా అనండి. తెలియకపోతే వదిలేయండి అనండి."),
+    "remaining": ("What about the other {count} pieces? How many are still pending?", "बाकी {count} पीस में से कितने अभी बाकी हैं?", "మిగిలిన {count} పీసుల్లో ఇంకా తేలనివి ఎన్ని?"),
     "disputed": ("How many pieces are disputed?", "कितने पीस पर विवाद है?", "ఎన్ని పీసులు వివాదంలో ఉన్నాయి?"),
     "deduction": ("What deduction was reported? Say zero if there was none, or skip if unknown.", "कितनी कटौती बताई गई? नहीं हुई तो शून्य, पता नहीं तो छोड़ें।", "ఎంత కోత చెప్పారు? కోత లేకపోతే సున్నా, తెలియకపోతే వదిలేయండి అనండి."),
     "payment": ("How much did you actually receive?", "आपको वास्तव में कितने रुपये मिले?", "మీకు నిజంగా ఎంత డబ్బు అందింది?"),
     "review": ("Do you agree with the deduction or dispute it?", "क्या आप कटौती से सहमत हैं या यह गलत है?", "కోతకు ఒప్పుకుంటున్నారా లేదా అది తప్పా?"),
-    "ready": ("Say what you want to record, or ask for the settlement.", "जो दर्ज करना है वह बताइए, या हिसाब पूछिए।", "ఏ లెక్క నమోదు చేయాలో చెప్పండి లేదా తేడా అడగండి."),
+    "ready": ("Say what you want to record, or ask for the settlement.", "जो दर्ज करना है वह बताइए, या हिसाब पूछिए।", "ఏది నమోదు చేయాలో చెప్పండి. లెక్క వినాలంటే లెక్క వివరించండి అని అడగండి."),
     "repeat": ("I couldn’t hear that clearly. {prompt}", "साफ़ सुनाई नहीं दिया। {prompt}", "స్పష్టంగా వినిపించలేదు. {prompt}"),
     "limit": ("Say a smaller whole number. {prompt}", "छोटी पूरी संख्या बताइए। {prompt}", "చిన్న పూర్ణ సంఖ్య చెప్పండి. {prompt}"),
     "switch": ("{role}. {prompt}", "{role}। {prompt}", "{role}. {prompt}"),
-    "finish": ("Please confirm or cancel the current entry first.", "पहले इस एंट्री की पुष्टि करें या इसे रद्द करें।", "ముందు ఈ నమోదును నిర్ధారించండి లేదా రద్దు చేయండి."),
+    "finish": ("Please confirm or cancel the current entry first.", "पहले इस बात की पुष्टि करें या दर्ज करना रद्द करें।", "ముందు ఈ నమోదును నిర్ధారించండి లేదా రద్దు చేయండి."),
     "confirm_retry": ("Please say yes or no again, or repeat the field you want to correct.", "फिर से हाँ जी या नहीं कहिए, या जो बदलना है वह बताइए।", "మళ్లీ అవును లేదా కాదు అనండి, లేదా ఏ వివరాన్ని మార్చాలో చెప్పండి."),
     "worker_only": ("Switch to the worker’s account for that entry.", "यह दर्ज करने के लिए कामगार की तरफ जाएँ।", "దాన్ని నమోదు చేయడానికి పనివారి లెక్కకు మారండి."),
     "other_only": ("Choose the contractor or register account first.", "पहले ठेकेदार या उसके रजिस्टर की तरफ जाएँ।", "ముందు కాంట్రాక్టర్ లేదా రిజిస్టర్ లెక్కను ఎంచుకోండి."),
     "same_role": ("Switch to the original reporting role to correct this account.", "सुधार के लिए उसी तरफ जाएँ जहाँ से यह दर्ज हुआ था।", "సరిచేయడానికి మొదట నమోదు చేసిన వైపుకు మారండి."),
     "missing_deduction": ("There is no reported deduction to review yet.", "अभी समीक्षा के लिए कोई कटौती दर्ज नहीं है।", "సమీక్షించడానికి ఇంకా కోత నమోదు కాలేదు."),
     "cancelled": ("Draft cancelled. The record is unchanged.", "मसौदा रद्द हुआ। हिसाब पहले जैसा है।", "ముసాయిదా రద్దయింది. లెక్క మారలేదు."),
-    "saved": ("Saved. You can ask what is still open.", "दर्ज हो गया। पूछिए, क्या बाकी है?", "నమోదైంది. ఇంకా ఏమి పెండింగ్‌లో ఉందో అడగండి."),
+    "saved": ("Saved. You can ask what is still open.", "दर्ज हो गया। पूछिए, क्या बाकी है?", "నమోదైంది. ఇంకా ఏమి తేలాల్సి ఉందో అడగవచ్చు."),
+    "card_saved": ("Job card #{number} saved", "काम की पर्ची #{number} दर्ज हो गई", "పని చీటీ #{number} సేవ్ అయింది"),
     "missing_work": ("Work assignment or handover is still missing.", "काम का विवरण या सौंपे गए पीस अभी दर्ज नहीं हैं।", "పని వివరాలు లేదా అప్పగించిన పీసులు ఇంకా నమోదు కాలేదు."),
     "missing_other": ("The contractor’s accepted count is missing.", "ठेकेदार की तरफ से मंजूर पीस की संख्या दर्ज नहीं है।", "కాంట్రాక్టర్ అంగీకరించిన పీసుల సంఖ్య ఇంకా నమోదు కాలేదు."),
     "count_conflict": ("The contractor’s counts add up to more than the worker recorded handing over. Please review both accounts.", "ठेकेदार की गिनती सौंपे गए पीस से ज़्यादा है। दोनों हिसाब फिर देखिए।", "కాంట్రాక్టర్ లెక్క అప్పగించిన పీసుల కంటే ఎక్కువగా ఉంది. రెండు లెక్కలు మళ్లీ చూడండి."),
@@ -51,10 +52,10 @@ LABELS = {
     "register": ("Reported by the worker from the register", "कामगार ने रजिस्टर से बताया", "పనివారు రిజిస్టర్ నుంచి చెప్పినది"),
     "quantity": ("assigned", "काम के पीस", "పని పీసులు"), "rate": ("per piece", "प्रति पीस", "పీసుకు"),
     "due": ("due date", "देने की तारीख", "ఇవ్వాల్సిన తేదీ"), "description": ("work", "काम", "పని"),
-    "delivered": ("handed over", "सौंपे गए पीस", "అప్పగించిన పీసులు"), "accepted": ("accepted", "मंजूर पीस", "అంగీకరించిన పీసులు"),
-    "pending": ("pending pieces", "बाकी पीस", "పెండింగ్ పీసులు"), "disputed": ("disputed pieces", "विवाद वाले पीस", "వివాదంలో ఉన్న పీసులు"),
+    "delivered": ("handed over", "सौंपे गए पीस", "పూర్తి చేసిన పీసులు"), "accepted": ("accepted", "मंजूर पीस", "అంగీకరించిన పీసులు"),
+    "pending": ("pending pieces", "बाकी पीस", "ఇంకా తేలని పీసులు"), "disputed": ("disputed pieces", "विवाद वाले पीस", "వివాదంలో ఉన్న పీసులు"),
     "deduction": ("reported deduction", "बताई गई कटौती", "చెప్పిన కోత"), "payment": ("payment received", "मिली रकम", "అందిన డబ్బు"),
-    "open": ("awaiting review", "जाँच बाकी", "సమీక్ష పెండింగ్"), "agreed": ("agreed", "सहमति दर्ज", "అంగీకారం నమోదు"),
+    "open": ("awaiting review", "जाँच बाकी", "ఇంకా పరిశీలించాలి"), "agreed": ("agreed", "सहमति दर्ज", "అంగీకారం నమోదు"),
     "disputed_status": ("disputed", "असहमति दर्ज", "అసమ్మతి నమోదు"),
 }
 REQUIRED = {"job": ("quantity", "rate"), "handover": ("delivered",), "assessment": ("accepted", "pending"),
@@ -74,8 +75,8 @@ def label(key, lang):
     return LABELS[key][("en", "hi", "te").index(lang)]
 
 
-def prompt(key, **extra):
-    return strings(lambda lang: phrase(key, lang), **extra)
+def prompt(key, **values):
+    return strings(lambda lang: phrase(key, lang, **values))
 
 
 def retry_prompt(key, draft):
@@ -161,6 +162,8 @@ def begin(command, dialog, summary):
         return {"role": command}, strings(lambda lang: phrase("switch", lang, role=phrase(command, lang), prompt=phrase("ready", lang)))
     if command not in REQUIRED and command != "new":
         return dialog, prompt("ready")
+    if command == "new":
+        role = "worker"
     new = command == "new" or not summary["terms"]
     mode = "job" if command == "new" else command
     if mode != "job" and new:
@@ -264,6 +267,8 @@ def agreement(text, lang):
 def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
     role = dialog.get("role", "worker")
     mode, ask = dialog.get("mode"), dialog.get("ask")
+    if not mode and (spoken_label := SPOKEN_LABELS[lang].get(" ".join(normalize(text, lang)))):
+        return (*begin(spoken_label, dialog, summary), [])
     cues, _, _, words = extract(text, lang, None, None, today)
     if "cancel" in cues:
         return (*begin("cancel", dialog, summary), [])
