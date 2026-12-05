@@ -102,6 +102,20 @@ def switch_language(token, revision, lang):
         return value
 
 
+def example_audio(token, revision):
+    with open_session(token) as (db, row):
+        _check(row, revision)
+        value = store.view(db, row)
+    return _render_example(value)
+
+
+def _render_example(value):
+    example = _present({**value})["example"]
+    if not example:
+        raise HTTPException(404, "No example for this step")
+    return tts.render_private(example, lang=value["lang"], example=True)
+
+
 def turn(token, revision, *, audio=None, sample=False, text=None):
     with open_session(token) as (db, row):
         _check(row, revision)
@@ -111,10 +125,7 @@ def turn(token, revision, *, audio=None, sample=False, text=None):
     allow_agreement = True
     if audio is not None or sample:
         if sample:
-            example = _present({**value})["example"]
-            if not example:
-                raise HTTPException(404, "No example for this step")
-            audio = tts.render_private(example, lang=lang, example=True)
+            audio = _render_example(value)
         if draft.get("proposal_id"):
             grammar = "SETTLEMENT_CONFIRM"
         elif draft.get("ask") in {"deduction", "payment"}:

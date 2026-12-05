@@ -4,7 +4,7 @@ import { readToken, saveToken, settlement, SettlementError, type Command, type R
 import { say, useSettlementLanguage } from "../settlementCopy";
 import { useRecorder } from "../useRecorder";
 import { useSettlementAudio } from "../useSettlementAudio";
-import { BundleIcon, MicIcon, StopIcon } from "./Icons";
+import { BundleIcon, MicIcon, PlayIcon, StopIcon } from "./Icons";
 import { EventHistory, localDate, RecordTotals } from "./SettlementRecord";
 
 const languages = { te: "తెలుగు", hi: "हिन्दी" } as const;
@@ -25,6 +25,7 @@ export function Settlement() {
   const [selected, setSelected] = useState<Lang>();
   const [loading, setLoading] = useState(!!token);
   const [busy, setBusy] = useState(false);
+  const [playingExample, setPlayingExample] = useState(false);
   const [error, setError] = useState<"unavailable" | "changed" | null>(null);
   const [fallback, setFallback] = useState("");
   const [showCards, setShowCards] = useState(false);
@@ -89,7 +90,7 @@ export function Settlement() {
     if (revision != null) void send((key, expected) => settlement.turn(key, expected, blob), revision);
   });
   const blocked = recorder.issue === "insecure" || recorder.issue === "unsupported";
-  const locked = busy || recorder.phase !== "idle";
+  const locked = busy || playingExample || recorder.phase !== "idle";
   const draft = state?.dialog.mode;
   const editLocked = locked || !!draft;
   const step = state && (!draft || draft === state.guide) ? guideSteps[state.guide] : null;
@@ -103,6 +104,17 @@ export function Settlement() {
     if (!locked && language !== lang) void send((key, revision) => settlement.switchLanguage(key, revision, language));
   };
   const inputTurn = (input: string | null) => send((key, revision) => settlement.turn(key, revision, input));
+  const playExample = async () => {
+    if (!token || !state || locked) return;
+    const revision = state.revision;
+    setPlayingExample(true);
+    try {
+      await audio.play(() => settlement.exampleAudio(token, revision), true);
+      await send((key, expected) => settlement.turn(key, expected, null), revision);
+    } finally {
+      setPlayingExample(false);
+    }
+  };
   const replay = () => { if (token && state) void audio.play(() => settlement.audio(token, state.revision)); };
   const mic = () => {
     if (recorder.phase !== "idle") { recorder.stop(); return; }
@@ -149,9 +161,10 @@ export function Settlement() {
             onClick={() => void action("worker")}>{l("guideWorker")}</button></div>}
           {state.example && (state.dialog.proposal_id
             ? <p className="ps-example"><span>{l("spokenExample")}</span><strong>{state.example}</strong></p>
-            : <button type="button" className="ps-example" disabled={locked} onClick={() => void inputTurn(null)}>
-              <span>{l("example")}</span><strong>{state.example}</strong></button>)}
-          <div className="ps-mic-stage"><button type="button" className={`ps-mic ps-mic-${status}`} disabled={blocked || busy}
+            : <button type="button" className="ps-example" disabled={locked} onClick={() => void playExample()}>
+              <span className="ps-example-play" aria-hidden="true"><PlayIcon size={16} /></span>
+              <span><span>{l("example")}</span><strong>{state.example}</strong></span></button>)}
+          <div className="ps-mic-stage"><button type="button" className={`ps-mic ps-mic-${status}`} disabled={blocked || busy || playingExample}
             onClick={mic} aria-label={l(status)}>{recorder.phase === "idle" ? <MicIcon size={38} /> : <StopIcon size={30} />}</button>
             <strong role="status" aria-live="polite">{l(status)}</strong></div>
           {!draft && state.guide === "summary" && <div className="ps-guide-actions">

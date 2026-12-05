@@ -71,6 +71,9 @@
 .ps-confirm button { flex: 1; min-height: 2.8rem; border-radius: .5rem; border: 1px solid #d0dfc8; background: #ecf0dd; color: var(--ps-green); }
 .ps-confirm button + button { color: #f9f8ef; background: transparent; }
 .ps-voice .ps-example { display: grid; width: 100%; text-align: start; padding: .7rem .8rem; border: 1px dashed #92ac94; border-radius: .6rem; margin-top: .75rem; background: transparent; color: #fff9e9; }
+button.ps-example { grid-template-columns: auto 1fr; align-items: center; gap: .65rem; }
+.ps-example .ps-example-play { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: #f4d591; color: #173b2a; }
+.ps-example strong { display: block; color: #fff9e9; }
 .ps-example span { color: #e0eddc; font-size: .78rem; }
 .ps-fallback { margin-top: .7rem; font-size: .85rem; }
 .ps-fallback form { display: flex; gap: .45rem; margin-top: .5rem; }
