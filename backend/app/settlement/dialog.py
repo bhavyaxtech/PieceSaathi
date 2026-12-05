@@ -37,6 +37,8 @@ COPY = {
     "missing_other": ("The contractor’s accepted count is missing.", "ठेकेदार की तरफ से मंजूर पीस की संख्या दर्ज नहीं है।", "కాంట్రాక్టర్ అంగీకరించిన పీసుల సంఖ్య ఇంకా నమోదు కాలేదు."),
     "count_assignment": ("The job card says {recorded} pieces. The contractor reported {reported} pieces. Check how many pieces the worker actually handed over.", "काम की पर्ची में {recorded} पीस हैं। ठेकेदार के हिसाब में {reported} पीस हैं। जाँचें कि कामगार ने कितने पीस सौंपे।", "పని చీటీలో {recorded} పీసులు ఉన్నాయి. కాంట్రాక్టర్ లెక్కలో {reported} పీసులు ఉన్నాయి. పనివారు ఎన్ని పీసులు అప్పగించారో చూసుకోండి."),
     "count_handover": ("The worker recorded handing over {recorded} pieces. The contractor reported {reported} pieces. Please check both counts.", "कामगार ने {recorded} पीस सौंपने की बात दर्ज की है। ठेकेदार के हिसाब में {reported} पीस हैं। दोनों गिनतियाँ जाँचें।", "పనివారు అప్పగించినవి {recorded} పీసులు. కాంట్రాక్టర్ లెక్కలో {reported} పీసులు ఉన్నాయి. రెండు లెక్కలు చూసుకోండి."),
+    "count_short": ("{count} handed-over pieces have no status in that account.", "सौंपे गए {count} पीस की स्थिति उस हिसाब में दर्ज नहीं है।", "అప్పగించిన {count} పీసుల స్థితి ఆ లెక్కలో నమోదు కాలేదు."),
+    "count_over": ("That account lists {count} more pieces than the worker recorded handing over.", "उस हिसाब में कामगार की सौंपी गई गिनती से {count} पीस ज़्यादा हैं।", "ఆ లెక్కలో పనివారు అప్పగించిన సంఖ్య కంటే {count} పీసులు ఎక్కువగా ఉన్నాయి."),
     "unclassified": ("{count} pieces still need a status.", "{count} पीस की स्थिति अभी साफ़ नहीं है।", "{count} పీసుల స్థితి ఇంకా తెలియదు."),
     "unknown_deduction": ("The contractor’s deduction amount is unknown.", "ठेकेदार की कटौती की रकम अभी पता नहीं है।", "కాంట్రాక్టర్ కోత మొత్తం ఇంకా తెలియదు."),
     "payment_unknown": ("No receipt has been confirmed.", "रकम मिलने की पुष्टि अभी नहीं हुई।", "డబ్బు అందిందని ఇంకా నిర్ధారించలేదు."),
@@ -129,8 +131,6 @@ def summary_reply(summary, destination=None):
             return {"en": "minus ", "hi": "ऋण ", "te": "మైనస్ "}[lang] + amount
 
         parts = []
-        if summary["expected_paise"] is not None:
-            parts.append(phrase("expected", lang, amount=cash(summary["expected_paise"])))
         if summary["handover"] is None:
             parts.append(phrase("missing_work", lang))
         else:
@@ -138,14 +138,22 @@ def summary_reply(summary, destination=None):
         if summary["accepted"] is None:
             parts.append(phrase("missing_other", lang))
         else:
-            parts.append(f'{label("accepted", lang)}: {qty(summary["accepted"])}.')
+            accepted = qty(summary["accepted"])
+            if summary["accepted_paise"] is not None:
+                accepted = f'{accepted}, {cash(summary["accepted_paise"])}'
+            parts.append(f'{label("accepted", lang)}: {accepted}.')
         for key in ("pending", "disputed"):
             if summary[key] is not None and summary[f"{key}_paise"] is not None:
                 parts.append(f'{label(key, lang)}: {qty(summary[key])}, {cash(summary[f"{key}_paise"])}.')
-        if summary["count_check"]:
-            parts.append(count_warning(summary["count_check"], lang))
+        if check := summary["count_check"]:
+            parts.append(count_warning(check, lang))
+            if check["basis"] == "handover":
+                excess = check["reported"] - check["recorded"]
+                parts.append(phrase("count_over", lang, count=qty(excess)))
         elif summary["unclassified"]:
-            parts.append(phrase("unclassified", lang, count=qty(summary["unclassified"])))
+            parts.append(phrase("count_short", lang, count=qty(summary["unclassified"])))
+        if summary["expected_paise"] is not None:
+            parts.append(phrase("expected", lang, amount=cash(summary["expected_paise"])))
         if summary["deduction_paise"] is not None:
             status = summary["deduction_status"]
             status = "disputed_status" if status == "disputed" else status

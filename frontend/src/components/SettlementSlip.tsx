@@ -3,7 +3,7 @@ import { readToken, settlement, type Slip } from "../settlementApi";
 import { say, useSettlementLanguage } from "../settlementCopy";
 import { useSettlementAudio } from "../useSettlementAudio";
 import { BundleIcon } from "./Icons";
-import { EventHistory, localDate, RecordTotals } from "./SettlementRecord";
+import { amount, EventHistory, localDate, RecordTotals } from "./SettlementRecord";
 
 export function SettlementSlip() {
   const [token] = useState(readToken);
@@ -19,6 +19,9 @@ export function SettlementSlip() {
       .catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
   }, [token, batch]);
+  const summary = slip?.summary;
+  const check = summary?.count_check;
+  const difference = check?.basis === "handover" ? check.recorded - check.reported : summary?.unclassified ?? 0;
   return <div className="ps-shell ps-slip" lang={lang} translate="no">
     <header className="ps-top ps-no-print"><a className="ps-brand" href="/" lang="en"><span className="ps-brand-icon"><BundleIcon size={24} /></span>PieceSaathi</a>
       <a className="ps-demo-link" href="/">{say(lang, "back")}</a></header>
@@ -33,6 +36,17 @@ export function SettlementSlip() {
             <button type="button" className="ps-action ps-primary" onClick={() => { void document.fonts.ready.then(() => window.print(), () => window.print()); }}>
               {say(lang, "print")}</button></div></section>
         {audio.error && <p className="ps-caution ps-no-print" role="alert">{say(lang, "audioError")}</p>}
+        {summary && (summary.handover != null || summary.accepted != null) && <section className="ps-paper ps-slip-overview">
+          <h2>{say(lang, "slipOverview")}</h2>
+          <dl>
+            <div><dt>{say(lang, "delivered")}</dt><dd>{summary.handover ?? say(lang, "unknown")}</dd></div>
+            <div><dt>{say(lang, "accepted")}</dt><dd>{summary.accepted ?? say(lang, "unknown")}
+              {summary.accepted_paise != null && <small>{amount(summary.accepted_paise)}</small>}</dd></div>
+            <div><dt>{say(lang, "pending")}</dt><dd>{summary.pending ?? say(lang, "unknown")}
+              {summary.pending_paise != null && <small>{amount(summary.pending_paise)}</small>}</dd></div>
+          </dl>
+          {difference !== 0 && <p className="ps-caution"><strong>{say(lang, difference > 0 ? "countShort" : "countOver")}: {Math.abs(difference)}</strong></p>}
+        </section>}
         <RecordTotals summary={slip.summary} lang={lang} />
         <EventHistory events={slip.summary.events} lang={lang} />
         <p className="ps-slip-note">{say(lang, "slipNote")}</p>

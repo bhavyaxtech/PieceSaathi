@@ -111,6 +111,11 @@ button.ps-example { grid-template-columns: auto 1fr; align-items: center; gap: .
 .ps-count-check { margin-block: 0 !important; }
 .ps-count-check p { margin-top: .3rem; }
 .ps-slip-main { max-width: 900px; }
+.ps-slip-overview { margin-bottom: 1rem; }
+.ps-slip-overview dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+.ps-slip-overview dl > div { display: block; }
+.ps-slip-overview dd { margin-top: .25rem; text-align: start; font-size: 1.2rem; }
+.ps-slip-overview dd small { display: block; font-size: .8rem; }
 .ps-slip .ps-history { margin-top: 1rem; }
 .ps-slip-note { margin-top: 1rem !important; color: var(--ps-muted); }
 
