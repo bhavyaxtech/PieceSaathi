@@ -211,6 +211,39 @@ def test_spoken_sources_and_mismatch_readback(monkeypatch, tmp_path, lang, job, 
     assert resolved["summary"]["count_check"] is None
 
 
+@pytest.mark.parametrize("lang,counts", [("hi", ("दस", "बीस", "पच्चीस")), ("te", ("పది", "ఇరవై", "ఇరవై ఐదు"))])
+@pytest.mark.parametrize("real", [False, pytest.param(True, marks=pytest.mark.skipif(
+    find_spec("vosk") is None or shutil.which("ffmpeg") is None, reason="requires Docker voice engines",
+))])
+def test_short_answers_to_guided_piece_counts(monkeypatch, tmp_path, lang, counts, real):
+    if real:
+        from vosk import SetLogLevel
+        SetLogLevel(-1)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client, p = TestClient(create_app()), phrases[lang]
+    for count, word in zip((10, 20, 25), counts):
+        desk = Desk(client, lang)
+        result = desk.say(word, real=real)
+        assert result["dialog"]["ask"] == "rate", result["heard"]
+        desk.say("बारह रुपये" if lang == "hi" else "పన్నెండు రూపాయలు")
+        skip = "छोड़ें" if lang == "hi" else "వదిలేయండి"
+        desk.say(skip)
+        desk.say(skip)
+        result = desk.say(p["yes"])
+        assert result["summary"]["terms"]["quantity"] == count
+
+        result = desk.say(word, real=real)
+        assert result["dialog"]["proposal_id"] and result["summary"]["handover"] is None, result["heard"]
+        assert desk.say(p["yes"])["summary"]["handover"] == count
+
+        desk.action("contractor")
+        result = desk.say(word, real=real)
+        assert result["dialog"]["ask"] == "pending", result["heard"]
+        result = desk.say("0")
+        assert result["dialog"]["proposal_id"] and result["summary"]["accepted"] is None
+        assert desk.say(p["yes"])["summary"]["accepted"] == count
+
+
 def test_stale_and_duplicate_confirmation(monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     client = TestClient(create_app())

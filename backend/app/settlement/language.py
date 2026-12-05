@@ -2,7 +2,7 @@ from datetime import date, timedelta
 import re
 
 from ..nlu.lang import get_pack
-from ..nlu.numbers import numbers_in, spoken
+from ..nlu.numbers import numbers_in, parse_number, spoken
 
 TERMS = {
     "hi": {
@@ -73,6 +73,14 @@ def normalize(text, lang):
     text = re.sub(r"(?<=\d)[,৹](?=\d)", "", text)
     text = re.sub(r"[,.!?।;:/–—]", " ", text)
     return text.lower().replace("ఈ రోజు", "ఈరోజు").split()
+
+
+def is_piece_count(text, lang):
+    words = normalize(text, lang)
+    units = set(TERMS[lang]["quantity"].split())
+    if words and words[-1] in units:
+        words.pop()
+    return parse_number(words, lang=lang) is not None
 
 
 def extract(text, lang, mode, ask, today):

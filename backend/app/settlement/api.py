@@ -21,7 +21,7 @@ class LanguageChange(Start):
 
 class Action(BaseModel):
     revision: int = Field(ge=0)
-    command: Literal["new", "job", "handover", "assessment", "deduction", "review", "payment", "worker", "contractor", "register", "summary", "slip", "cancel", "select"]
+    command: Literal["new", "job", "handover", "assessment", "deduction", "review", "payment", "worker", "contractor", "register", "summary", "slip", "cancel", "select", "edit_quantity", "edit_rate"]
     batch: str | None = None
 
 

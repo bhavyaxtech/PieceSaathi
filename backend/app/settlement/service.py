@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from ..ledger.store import connection, timestamp, transaction
 from ..voice import stt, tts
 from . import dialog, store
+from .language import is_piece_count
 
 IST = timezone(timedelta(hours=5, minutes=30))
 GUIDED_MODES = {"job", "handover", "assessment"}
@@ -140,6 +141,13 @@ def turn(token, revision, *, audio=None, sample=False, text=None):
         if grammar == "SETTLEMENT_CONFIRM" and dialog.agreement(text, lang) is None:
             text = stt.transcribe(audio, "SETTLEMENT", lang=lang)
             allow_agreement = False
+        elif audio and lang == "te" and not text and (
+            draft.get("ask") in dialog.PIECE_FIELDS
+            or not draft.get("mode") and dialog.guided_count(draft.get("role", "worker"), value["summary"])
+        ):
+            recovered = stt.transcribe(audio, "SETTLEMENT_COUNT_RETRY", lang=lang)
+            if is_piece_count(recovered, lang):
+                text = recovered
         method = "sample" if sample else "voice"
     with open_session(token) as (db, row):
         _check(row, revision)
@@ -159,6 +167,13 @@ def action(token, revision, command, batch=None):
             if not batch or all(b["id"] != batch for b in value["batches"]):
                 raise HTTPException(404, "Batch not found")
             store.set_state(db, row, {"role": "worker"}, dialog.prompt("ready"), batch)
+        elif command in {"edit_quantity", "edit_rate"}:
+            draft = value["dialog"]
+            if draft.get("mode") != "job" or not draft.get("proposal_id"):
+                raise HTTPException(409, "A job confirmation is required")
+            field = command.removeprefix("edit_")
+            next_draft, reply = dialog.edit_job_field(draft, field, value["summary"])
+            _apply(db, row, value, next_draft, reply, [])
         else:
             next_draft, reply = dialog.begin(command, value["dialog"], value["summary"])
             _apply(db, row, value, next_draft, reply, [])

@@ -2,7 +2,7 @@ import type { Lang } from "./i18n";
 
 export type Role = "worker" | "contractor" | "register";
 export type GuideStep = "job" | "handover" | "assessment" | "summary";
-export type Command = Role | "new" | "job" | "handover" | "assessment" | "deduction" | "review" | "payment" | "summary" | "slip" | "cancel" | "select";
+export type Command = Role | "new" | "job" | "handover" | "assessment" | "deduction" | "review" | "payment" | "summary" | "slip" | "cancel" | "select" | "edit_quantity" | "edit_rate";
 export type Batch = { id: string; number: number; created_at: string };
 export type Reply = Record<Lang | "en", string> & { destination?: "slip" | null };
 export type LedgerEvent = {

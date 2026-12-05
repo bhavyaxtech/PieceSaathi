@@ -67,12 +67,16 @@ def transcribe(audio_bytes: bytes, grammar_state: str, *, lang: Lang = "hi") -> 
 
         from vosk import KaldiRecognizer
 
+        retry_count = grammar_state == "SETTLEMENT_COUNT_RETRY"
+        filters = ["-af", "atempo=1.25,apad=pad_dur=0.25"] if retry_count else []
+        if retry_count:
+            grammar_state = "SETTLEMENT_NUMBER"
         # MP4 can put its index at the end, so FFmpeg needs seekable input.
         with TemporaryDirectory(prefix="piecesaathi-stt-") as work_dir:
             pcm = subprocess.run(
                 [str(Path(ffmpeg).absolute()), "-v", "error", "-nostdin",
                  "-protocol_whitelist", "cache,pipe", "-read_ahead_limit", "-1",
-                 "-i", "cache:pipe:0", "-vn", "-ac", "1", "-ar", "16000",
+                 "-i", "cache:pipe:0", "-vn", *filters, "-ac", "1", "-ar", "16000",
                  "-f", "s16le", "pipe:1"],
                 cwd=work_dir, input=audio_bytes, capture_output=True, check=True, timeout=15,
             ).stdout

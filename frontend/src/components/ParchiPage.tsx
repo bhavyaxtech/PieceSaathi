@@ -123,6 +123,48 @@ export function ParchiPage({ session }: { session: string }) {
             </div>
           </header>
 
+          <section className="pc-recon">
+            <div className="pc-bal mine">
+              {pair("parchi.mine")}
+              <span className="num pc-big">{rupees(parchi.my_balance_paise)}</span>
+            </div>
+            <div className="pc-bal theirs">
+              {pair("parchi.theirs")}
+              <span className="num pc-big">{rupees(parchi.contractor_balance_paise)}</span>
+            </div>
+          </section>
+
+          <section className="pc-section">
+            <h2>
+              {pair("parchi.diffTitle")}
+            </h2>
+            {parchi.gap.lines.length === 0 ? (
+              <p>
+                {pair("parchi.noDiff")}
+              </p>
+            ) : (
+              <table className="pc-gap">
+                <tbody>
+                  {parchi.gap.lines.map((l) => (
+                    <tr key={l.row_id}>
+                      <td>
+                        <span className="hi">{gapLabelLocal(l, lang)}</span>
+                        <span className="en">{l.label_en}</span>
+                      </td>
+                      <td className="r num">{signedRupees(l.amount_paise)}</td>
+                    </tr>
+                  ))}
+                  <tr className="pc-gap-total">
+                    <td>
+                      {pair("parchi.diffTotal")}
+                    </td>
+                    <td className="r num">{rupees(parchi.gap.total_paise)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </section>
+
           <table className="pc-table">
             <thead>
               <tr>
@@ -182,48 +224,6 @@ export function ParchiPage({ session }: { session: string }) {
               </ul>
             </section>
           )}
-
-          <section className="pc-recon">
-            <div className="pc-bal mine">
-              {pair("parchi.mine")}
-              <span className="num pc-big">{rupees(parchi.my_balance_paise)}</span>
-            </div>
-            <div className="pc-bal theirs">
-              {pair("parchi.theirs")}
-              <span className="num pc-big">{rupees(parchi.contractor_balance_paise)}</span>
-            </div>
-          </section>
-
-          <section className="pc-section">
-            <h2>
-              {pair("parchi.diffTitle")}
-            </h2>
-            {parchi.gap.lines.length === 0 ? (
-              <p>
-                {pair("parchi.noDiff")}
-              </p>
-            ) : (
-              <table className="pc-gap">
-                <tbody>
-                  {parchi.gap.lines.map((l) => (
-                    <tr key={l.row_id}>
-                      <td>
-                        <span className="hi">{gapLabelLocal(l, lang)}</span>
-                        <span className="en">{l.label_en}</span>
-                      </td>
-                      <td className="r num">{signedRupees(l.amount_paise)}</td>
-                    </tr>
-                  ))}
-                  <tr className="pc-gap-total">
-                    <td>
-                      {pair("parchi.diffTotal")}
-                    </td>
-                    <td className="r num">{rupees(parchi.gap.total_paise)}</td>
-                  </tr>
-                </tbody>
-              </table>
-            )}
-          </section>
 
           <WhatChanged parchi={parchi} lang={lang} />
 

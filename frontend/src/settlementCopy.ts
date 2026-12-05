@@ -40,6 +40,8 @@ export const copies = {
   answer: ["Review and confirm", "सुनें और पुष्टि करें", "విని నిర్ధారించండి"],
   yes: ["Yes, save", "हाँ, दर्ज करें", "అవును, నమోదు చేయండి"], no: ["No", "नहीं", "కాదు"],
   cancel: ["Cancel draft", "मसौदा रद्द करें", "ముసాయిదా రద్దు"],
+  editQuantity: ["Change quantity", "पीस की संख्या बदलें", "ముక్కల సంఖ్య మార్చండి"],
+  editRate: ["Change rate", "प्रति पीस दर बदलें", "ఒక్కో ముక్క ధర మార్చండి"],
   example: ["Try this spoken example", "यह बोला गया उदाहरण आज़माएँ", "ఈ మాటల ఉదాహరణ వాడండి"],
   type: ["Type instead", "लिखकर भेजें", "రాసి పంపండి"],
   hint: ["Use short, complete phrases. PieceSaathi will ask if it needs another detail.", "छोटे, पूरे वाक्य लिखें या बोलें। कुछ और चाहिए तो पीस साथी पूछेगा।", "చిన్న వాక్యాల్లో చెప్పండి లేదా రాయండి. ఇంకో వివరమైతే పీస్ సాథీ అడుగుతుంది."],

@@ -3,7 +3,7 @@ import re
 from uuid import uuid4
 
 from .domain import MAX_RUPEES, Change, count_check, current_events
-from .language import SPOKEN_LABELS, TERMS, extract, money, normalize, number, spoken_date
+from .language import SPOKEN_LABELS, TERMS, extract, is_piece_count, money, normalize, number, spoken_date
 
 COPY = {
     "welcome": ("Say the number of pieces and the rate for a new job.", "नए काम के लिए पीस और प्रति पीस की दर बताइए।", "కొత్త పని కోసం పీసుల సంఖ్య, పీసు ధర చెప్పండి."),
@@ -21,6 +21,7 @@ COPY = {
     "review": ("Do you agree with the deduction or dispute it?", "क्या आप कटौती से सहमत हैं या यह गलत है?", "కోతకు ఒప్పుకుంటున్నారా లేదా అది తప్పా?"),
     "ready": ("Say what you want to record, or ask for the settlement.", "जो दर्ज करना है वह बताइए, या हिसाब पूछिए।", "ఏది నమోదు చేయాలో చెప్పండి. లెక్క వినాలంటే లెక్క వివరించండి అని అడగండి."),
     "repeat": ("I couldn’t hear that clearly. {prompt}", "साफ़ सुनाई नहीं दिया। {prompt}", "స్పష్టంగా వినిపించలేదు. {prompt}"),
+    "repeat_count": ("I didn’t hear a count. Say the number followed by ‘pieces’, for example ‘ten pieces’. {prompt}", "गिनती सुनाई नहीं दी। संख्या के साथ ‘पीस’ बोलिए, जैसे ‘दस पीस’। {prompt}", "పీసుల సంఖ్య వినిపించలేదు. సంఖ్యతో పాటు ‘పీసులు’ అని చెప్పండి. ఉదాహరణకు ‘పది పీసులు’. {prompt}"),
     "limit": ("Say a smaller whole number. {prompt}", "छोटी पूरी संख्या बताइए। {prompt}", "చిన్న పూర్ణ సంఖ్య చెప్పండి. {prompt}"),
     "switch": ("{role}. {prompt}", "{role}। {prompt}", "{role}. {prompt}"),
     "finish": ("Please confirm or cancel the current entry first.", "पहले इस बात की पुष्टि करें या दर्ज करना रद्द करें।", "ముందు ఈ నమోదును నిర్ధారించండి లేదా రద్దు చేయండి."),
@@ -63,6 +64,7 @@ LABELS = {
 REQUIRED = {"job": ("quantity", "rate"), "handover": ("delivered",), "assessment": ("accepted", "pending"),
             "deduction": ("deduction",), "payment": ("payment",), "review": ("review",)}
 CONTRACTOR_MODES = {"assessment", "deduction"}
+PIECE_FIELDS = {"quantity", "delivered", "accepted", "pending", "disputed"}
 
 
 def phrase(key, lang, **values):
@@ -86,6 +88,17 @@ def retry_prompt(key, draft):
     if not readback:
         return prompt(key)
     return strings(lambda lang: f"{phrase(key, lang)} {readback[lang]}")
+
+
+def guided_count(role, summary):
+    if role == "worker":
+        if not summary["terms"]:
+            return "job", "quantity"
+        if summary["handover"] is None:
+            return "handover", "delivered"
+    elif summary["handover"] is not None and summary["accepted"] is None:
+        return "assessment", "accepted"
+    return None
 
 
 def field_text(key, value, lang):
@@ -189,6 +202,13 @@ def begin(command, dialog, summary):
     if mode == "review" and not _existing(summary, "deduction"):
         return dialog, prompt("missing_deduction")
     return _ask(_state(mode, role, {}, new_batch=new), REQUIRED[mode][0], summary)
+
+
+def edit_job_field(draft, field, summary):
+    fields = {key: value for key, value in draft["fields"].items() if key != field}
+    pending = {"proposal_id", "changes", "readback"}
+    revised = {key: value for key, value in draft.items() if key not in pending}
+    return _ask({**revised, "fields": fields, "editing_job_field": True}, field, summary)
 
 
 def _ask(draft, key, summary):
@@ -311,6 +331,9 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
         return (*begin("slip" if slip and summary["terms"] else "summary", dialog, summary), [])
     if not mode:
         correction = "fix" in cues
+        count_step = guided_count(role, summary)
+        if count_step and not words:
+            return dialog, strings(lambda local: phrase("repeat_count", local, prompt=phrase(count_step[1], local))), []
         if ("agreement" in cues or "disputed" in cues or correction) and "deduction" in cues and role == "worker":
             mode = "review"
         elif cues & {"accepted", "pending", "disputed"}:
@@ -319,6 +342,8 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
             mode = "deduction"
         elif "payment" in cues:
             mode = "payment"
+        elif count_step and is_piece_count(text, lang):
+            mode, ask = count_step
         elif (cues & {"handover", "all"} or role == "worker" and summary["terms"] and summary["handover"] is None
               and "quantity" in cues and not cues & {"job", "rate", "money"}):
             mode = "handover"
@@ -344,6 +369,9 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
         dialog = _state(mode, role, old, new_batch=new_batch, correction=correction)
 
     cues, incoming, issues, _ = extract(text, lang, mode, ask, today)
+    if dialog.get("editing_job_field"):
+        incoming = {key: value for key, value in incoming.items() if key == ask}
+        issues = {key for key in issues if key == ask}
     fields = dict(dialog["fields"])
     if dialog["correction"] and mode == "assessment" and incoming.get("accepted", fields.get("accepted")) != fields.get("accepted") and "pending" not in incoming:
         fields.pop("pending", None)
@@ -384,7 +412,8 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
         if key not in fields:
             next_state, question = _ask(dialog, key, summary)
             if key == ask and not incoming:
-                question = strings(lambda local: phrase("repeat", local, prompt=question[local]))
+                retry = "repeat_count" if key in PIECE_FIELDS else "repeat"
+                question = strings(lambda local: phrase(retry, local, prompt=question[local]))
             return next_state, question, []
     rate = fields.get("rate", (summary["terms"].get("rate_paise") or 0) // 100)
     quantities = [fields.get(key) or 0 for key in ("quantity", "delivered", "accepted", "pending", "disputed")]
@@ -401,4 +430,5 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
         fields.pop("payment")
         next_state, question = _ask(dialog, "payment", summary)
         return next_state, strings(lambda local: phrase("limit", local, prompt=question[local])), []
+    dialog.pop("editing_job_field", None)
     return (*_proposal(dialog, summary, method), [])

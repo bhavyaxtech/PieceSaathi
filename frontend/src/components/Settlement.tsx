@@ -176,6 +176,12 @@ export function Settlement() {
           {state.dialog.proposal_id && <div className="ps-confirm" role="group" aria-label={l("answer")}>
             {(["yes", "no"] as const).map(answer => <button type="button" key={answer} disabled={locked} onClick={() => void send((key, revision) =>
               settlement.confirm(key, revision, state.dialog.proposal_id!, answer))}>{l(answer)}</button>)}</div>}
+          {draft === "job" && state.dialog.proposal_id && <div className="ps-draft-actions">
+            <button type="button" className="ps-voice-link" disabled={locked}
+              onClick={() => void action("edit_quantity")}>{l("editQuantity")}</button>
+            <button type="button" className="ps-voice-link" disabled={locked}
+              onClick={() => void action("edit_rate")}>{l("editRate")}</button>
+          </div>}
           {draft && !state.dialog.proposal_id && <div className="ps-draft-actions">
             {canSkip && <button type="button" className="ps-voice-link" disabled={locked}
               onClick={() => void inputTurn(lang === "hi" ? "छोड़ें" : "వదిలేయండి")}>{l("skipOptional")}</button>}
