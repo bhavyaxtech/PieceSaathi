@@ -78,6 +78,8 @@ export const settlement = {
     return json<SettlementState>("/turn", token, form);
   },
   slip: (token: string, batch?: string) => json<Slip>(batch ? `/slip?batch=${encodeURIComponent(batch)}` : "/slip", token),
+  exampleAudio: async (token: string, revision: number) =>
+    (await call(`/example-audio?revision=${revision}`, token)).blob(),
   audio: async (token: string, revision: number, batch?: string) =>
     (await call(`/audio?revision=${revision}${batch ? `&batch=${encodeURIComponent(batch)}` : ""}`, token)).blob(),
 };

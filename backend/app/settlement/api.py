@@ -96,6 +96,14 @@ def slip(response: Response, batch: str | None = None, authorization: str | None
     return service.slip(_token(authorization), batch)
 
 
+@router.get("/example-audio")
+def example_audio(revision: int, authorization: str | None = Header(None)):
+    wav = service.example_audio(_token(authorization), revision)
+    if not wav:
+        raise HTTPException(503, "Spoken example is unavailable")
+    return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
 @router.get("/audio")
 def audio(revision: int = 0, batch: str | None = None, authorization: str | None = Header(None)):
     wav = service.audio(_token(authorization), revision, batch)
