@@ -5,7 +5,7 @@ import { say, useSettlementLanguage } from "../settlementCopy";
 import { useRecorder } from "../useRecorder";
 import { useSettlementAudio } from "../useSettlementAudio";
 import { BundleIcon, MicIcon, PlayIcon, StopIcon } from "./Icons";
-import { EventHistory, localDate, RecordTotals } from "./SettlementRecord";
+import { amount, EventHistory, localDate, RecordTotals } from "./SettlementRecord";
 
 const languages = { te: "తెలుగు", hi: "हिन्दी" } as const;
 const roles: Role[] = ["worker", "contractor", "register"];
@@ -24,11 +24,20 @@ export function Settlement() {
   const [state, setState] = useState<SettlementState | null>(null);
   const [selected, setSelected] = useState<Lang>();
   const [loading, setLoading] = useState(!!token);
+  const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [playingExample, setPlayingExample] = useState(false);
   const [error, setError] = useState<"unavailable" | "changed" | null>(null);
   const [fallback, setFallback] = useState("");
+  const [reminders, setReminders] = useState<Awaited<ReturnType<typeof settlement.reminders>>>([]);
   const [showCards, setShowCards] = useState(false);
+  const [guided, setGuided] = useState(() => {
+    try { return localStorage.getItem("piecesaathi.voiceGuide") === "on"; } catch { return false; }
+  });
+  const [armed, setArmed] = useState(false);
+  const [notifications, setNotifications] = useState(false);
+  const notified = useRef(new Set<string>());
+  const instruction = useRef<SpeechSynthesisUtterance | null>(null);
   const recordingRevision = useRef<number | null>(null);
   const audio = useSettlementAudio();
   const lang = useSettlementLanguage(state?.lang, "title", selected);
@@ -47,6 +56,18 @@ export function Settlement() {
     return () => { current = false; };
   }, [token]);
 
+  const revision = state?.revision;
+  useEffect(() => {
+    if (!token || revision == null) return;
+    let current = true;
+    const refresh = () => {
+      void settlement.reminders(token).then(items => { if (current) setReminders(items); }).catch(() => undefined);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    return () => { current = false; window.clearInterval(timer); };
+  }, [token, revision]);
+
   async function begin(language: Lang) {
     setSelected(language);
     setBusy(true);
@@ -56,39 +77,55 @@ export function Settlement() {
       saveToken(started.token);
       setState(started.state);
       setToken(started.token);
-      void audio.play(() => settlement.audio(started.token, started.state.revision));
+      if (guided) {
+        const ready = await settlement.action(started.token, started.state.revision, "voice_help");
+        setState(current => current && current.revision > ready.revision ? current : ready);
+        setArmed(true);
+        void audio.play(() => settlement.audio(started.token, ready.revision));
+      } else {
+        void audio.play(() => settlement.audio(started.token, started.state.revision));
+      }
     } catch { setError("unavailable"); }
     finally { setBusy(false); }
   }
 
   async function send(work: (key: string, revision: number) => Promise<SettlementState>, revision = state?.revision) {
-    if (!token || revision == null || busy) return false;
+    if (!token || revision == null || inFlight.current) return false;
+    inFlight.current = true;
+    if (instruction.current) window.speechSynthesis.cancel();
     audio.stop();
     setBusy(true);
     setError(null);
     try {
       const next = await work(token, revision);
-      setState(next);
+      setState(previous => previous && previous.revision > next.revision ? previous : next);
+      if (next.reply.show_cards) setShowCards(true);
       if (next.reply.destination === "slip" && next.batch) {
-        window.location.assign(`/settlement-slip?batch=${encodeURIComponent(next.batch.id)}`);
+        const mode = next.reply.statement_mode;
+        window.location.assign(`/settlement-slip?batch=${encodeURIComponent(next.batch.id)}${mode ? `&share=${mode === "preview" ? "listen" : mode}` : ""}`);
       } else {
         void audio.play(() => settlement.audio(token, next.revision));
       }
       return true;
     } catch (err) {
       if (err instanceof SettlementError && err.status === 409) {
-        try { setState(await settlement.state(token)); setError("changed"); }
+        try {
+          const refreshed = await settlement.state(token);
+          setState(previous => previous && previous.revision > refreshed.revision ? previous : refreshed);
+          setError("changed");
+        }
         catch { setError("unavailable"); }
       } else setError("unavailable");
       return false;
-    } finally { setBusy(false); }
+    } finally { inFlight.current = false; setBusy(false); }
   }
 
   const recorder = useRecorder(blob => {
     const revision = recordingRevision.current;
     recordingRevision.current = null;
-    if (revision != null) void send((key, expected) => settlement.turn(key, expected, blob), revision);
+    if (revision != null) void send((key, expected) => settlement.turn(key, expected, blob, guided), revision);
   });
+  const audioActive = audio.pending || audio.speaking;
   const blocked = recorder.issue === "insecure" || recorder.issue === "unsupported";
   const locked = busy || playingExample || recorder.phase !== "idle";
   const draft = state?.dialog.mode;
@@ -98,8 +135,12 @@ export function Settlement() {
   const needsSource = chooseSource && state.dialog.role === "worker";
   const needsWorker = !draft && state?.guide === "handover" && state.dialog.role !== "worker";
   const canSkip = state?.dialog.ask === "due" || state?.dialog.ask === "description";
-  const status = busy ? "processing" : recorder.phase === "starting" ? "starting" : recorder.phase === "recording" ? "recording" : audio.speaking ? "speaking" : "idle";
-  const action = (command: Command, batch?: string) => send((key, revision) => settlement.action(key, revision, command, batch));
+  const status = busy || audio.pending ? "processing" : recorder.phase === "starting" ? "starting" : recorder.phase === "recording" ? "recording" : audio.speaking ? "speaking" : "idle";
+  const action = async (command: Command, batch?: string) => {
+    const changed = await send((key, revision) => settlement.action(key, revision, command, batch));
+    if (changed && command === "new") setFallback("");
+    return changed;
+  };
   const switchLanguage = (language: Lang) => {
     if (!locked && language !== lang) void send((key, revision) => settlement.switchLanguage(key, revision, language));
   };
@@ -107,6 +148,7 @@ export function Settlement() {
   const playExample = async () => {
     if (!token || !state || locked) return;
     const revision = state.revision;
+    if (instruction.current) window.speechSynthesis.cancel();
     setPlayingExample(true);
     try {
       await audio.play(() => settlement.exampleAudio(token, revision), true);
@@ -115,14 +157,94 @@ export function Settlement() {
       setPlayingExample(false);
     }
   };
-  const replay = () => { if (token && state) void audio.play(() => settlement.audio(token, state.revision)); };
+  const replay = () => {
+    if (instruction.current) window.speechSynthesis.cancel();
+    if (token && state) void audio.play(() => settlement.audio(token, state.revision));
+  };
+  const startListening = () => {
+    if (!state || inFlight.current || audioActive || instruction.current || recordingRevision.current != null) return;
+    recordingRevision.current = state.revision;
+    if (instruction.current) window.speechSynthesis.cancel();
+    void recorder.start(guided ? { autoStop: true, onSilence: () => {
+      recordingRevision.current = null;
+      setArmed(false);
+    } } : undefined);
+  };
   const mic = () => {
     if (recorder.phase !== "idle") { recorder.stop(); return; }
-    if (!state || busy) return;
-    recordingRevision.current = state.revision;
-    audio.stop();
-    void recorder.start();
+    if (guided) setArmed(true);
+    startListening();
   };
+  const toggleVoice = () => {
+    const enable = !guided;
+    setGuided(enable);
+    setArmed(enable);
+    try { localStorage.setItem("piecesaathi.voiceGuide", enable ? "on" : "off"); } catch { /* session still works */ }
+    if (enable && state) void action("voice_help");
+    if (!enable) {
+      recorder.cancel();
+      recordingRevision.current = null;
+      audio.stop();
+    }
+  };
+  useEffect(() => {
+    const stopHidden = () => {
+      if (document.hidden && guided) {
+        setArmed(false);
+        recorder.cancel();
+        recordingRevision.current = null;
+      }
+    };
+    document.addEventListener("visibilitychange", stopHidden);
+    return () => document.removeEventListener("visibilitychange", stopHidden);
+  }, [guided, recorder.cancel]);
+  useEffect(() => {
+    if (recorder.issue || audio.error || error) {
+      setArmed(false);
+      if (recorder.phase === "idle") recordingRevision.current = null;
+    }
+  }, [recorder.issue, recorder.phase, audio.error, error]);
+  useEffect(() => {
+    if (!guided || !armed || !state || locked || audioActive || recorder.issue || audio.error || error) return;
+    const timer = window.setTimeout(() => {
+      if (!document.hidden) startListening();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [guided, armed, state, locked, audioActive, recorder.issue, audio.error, error]);
+
+  useEffect(() => {
+    if (!guided || !("speechSynthesis" in window) || (!recorder.issue && !error)) return;
+    const message = new SpeechSynthesisUtterance(say(lang, recorder.issue ? "blocked" : error ?? "unavailable"));
+    message.lang = lang === "te" ? "te-IN" : "hi-IN";
+    window.speechSynthesis.cancel();
+    instruction.current = message;
+    const release = () => { if (instruction.current === message) instruction.current = null; };
+    message.onend = release;
+    message.onerror = release;
+    window.speechSynthesis.speak(message);
+    return () => { window.speechSynthesis.cancel(); release(); };
+  }, [guided, recorder.issue, error, lang]);
+
+  const batch = state?.batch;
+  useEffect(() => {
+    if (!notifications || Notification.permission !== "granted") return;
+    for (const item of reminders) {
+      if (item.reminder.status !== "overdue") continue;
+      const key = `piecesaathi.reminder.${item.id}.${item.payment_due}`;
+      if (notified.current.has(key)) continue;
+      try { if (localStorage.getItem(key)) continue; } catch { /* session deduplication applies */ }
+      try {
+        new Notification(l("paymentOverdue"), {
+          tag: key,
+          body: [item.contractor_name ?? `${l("batch")} #${item.number}`,
+            l("reminderRecorded"), amount(item.reminder.balance)].join(" · "),
+        });
+        notified.current.add(key);
+        try { localStorage.setItem(key, "1"); } catch { /* session deduplication applies */ }
+      } catch { /* in-app reminder remains visible */ }
+    }
+  }, [notifications, reminders, lang]);
+
   const readback = state && <div className="ps-readback" aria-live="polite"><p>{state.reply[lang]}</p>
     <button type="button" onClick={replay} disabled={locked}>{l("replay")}</button></div>;
 
@@ -133,14 +255,27 @@ export function Settlement() {
           {(["te", "hi"] as const).map(language => <button type="button" key={language} lang={language} aria-pressed={lang === language}
             disabled={locked} onClick={() => switchLanguage(language)}>{languages[language]}</button>)}
         </div>
-        {state.batch ? <a className="ps-action ps-primary" href={`/settlement-slip?batch=${encodeURIComponent(state.batch.id)}`}>{l("slip")}</a>
+        {state.batch ? <>
+          <a className="ps-action" href={`/settlement-slip?batch=${encodeURIComponent(state.batch.id)}`}>{l("slip")}</a>
+          <a className="ps-action ps-primary ps-share-work" href={`/settlement-slip?batch=${encodeURIComponent(state.batch.id)}&share=preview`}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M12 16V3m-4 4 4-4 4 4M5 12v8h14v-8" />
+            </svg>{l("shareWork")}
+          </a>
+        </>
           : <button type="button" className="ps-action" disabled>{l("slip")}</button>}
       </div>}
     </header>
     <main className="ps-main" id="main-content">
       <section className="ps-intro">
         <div><h1>{l("title")}</h1><p>{l("subtitle")}</p></div>
-        <span className="ps-offline"><i />{l("offline")}</span>
+        <div className="ps-actions">
+          <span className="ps-offline"><i />{l("offline")}</span>
+          <button type="button" className="ps-action ps-primary ps-voice-toggle" aria-pressed={guided}
+            disabled={!guided && locked} onClick={toggleVoice}>
+            <MicIcon size={22} /> {l(guided ? "exitVoice" : "guided")}
+          </button>
+        </div>
       </section>
       {error && <p className="ps-caution" role="alert">{l(error)}</p>}
       {loading && !state && <p role="status">{l("load")}</p>}
@@ -164,9 +299,19 @@ export function Settlement() {
             : <button type="button" className="ps-example" disabled={locked} onClick={() => void playExample()}>
               <span className="ps-example-play" aria-hidden="true"><PlayIcon size={16} /></span>
               <span><span>{l("example")}</span><strong>{state.example}</strong></span></button>)}
-          <div className="ps-mic-stage"><button type="button" className={`ps-mic ps-mic-${status}`} disabled={blocked || busy || playingExample}
+          <div className="ps-mic-stage"><button type="button" className={`ps-mic ps-mic-${status}`} disabled={blocked || busy || playingExample || (audioActive && recorder.phase === "idle")}
             onClick={mic} aria-label={l(status)}>{recorder.phase === "idle" ? <MicIcon size={38} /> : <StopIcon size={30} />}</button>
-            <strong role="status" aria-live="polite">{l(status)}</strong></div>
+            <strong role="status" aria-live="polite">{l(status === "idle" ? "askByVoice" : status)}</strong></div>
+          {guided && <div className="ps-guide-actions">
+            <button type="button" disabled={locked || audioActive} onClick={replay}><PlayIcon size={16} /> {l("replay")}</button>
+            {audioActive && <button type="button" onClick={audio.stop}><StopIcon size={16} /> {l("stopVoice")}</button>}
+            {armed && <button type="button" onClick={() => {
+              setArmed(false);
+              recorder.cancel();
+              recordingRevision.current = null;
+            }}>{l("pauseVoice")}</button>}
+            {!armed && <button type="button" disabled={locked || audioActive} onClick={mic}>{l("resumeVoice")}</button>}
+          </div>}
           {!draft && state.guide === "summary" && <div className="ps-guide-actions">
             <button type="button" disabled={editLocked} onClick={() => void action("summary")}>{l("summary")}</button>
           </div>}
@@ -209,7 +354,7 @@ export function Settlement() {
                 disabled={!state.batches.length} onClick={() => setShowCards(open => !open)}>{l("jobList")}</button>
             </div>
             <div id="ps-saved-cards" hidden={!showCards}>
-              {draft && state.batches.length > 1 && <p className="ps-caution"><a href="#voice-step">{l("finishBeforeSwitch")}</a></p>}
+              {draft && state.batches.some(batch => batch.id !== state.batch?.id) && <p className="ps-caution">{l("finishBeforeSwitch")}</p>}
               <ul className="ps-batch-list" aria-label={l("jobList")}>{state.batches.map(batch => <li key={batch.id}>
                 <button type="button" className="ps-action" aria-current={batch.id === state.batch?.id ? "true" : undefined}
                   disabled={editLocked || batch.id === state.batch?.id} onClick={() => void action("select", batch.id)}>
@@ -222,17 +367,50 @@ export function Settlement() {
             <details className="ps-more-actions"><summary>{l("moreActions")}</summary>
               {state.batch && <div className="ps-roles" role="group" aria-label={l("sourceLabel")}>{roles.map(role => <button type="button" key={role}
                 aria-pressed={state.dialog.role === role} disabled={editLocked} onClick={() => void action(role)}>{l(role)}</button>)}</div>}
+              {batch && <details key={`${batch.id}:${batch.payment_due}:${batch.contractor_name}`} className="ps-more-actions">
+                <summary>{l("paymentDetails")}</summary>
+                <form onSubmit={event => {
+                  event.preventDefault();
+                  const fields = new FormData(event.currentTarget);
+                  void send((key, revision) => settlement.details(key, revision, String(fields.get("contractor") ?? ""), String(fields.get("due") ?? "") || null));
+                }}>
+                  <p><label>{l("contractorName")} <input name="contractor" maxLength={80} defaultValue={batch.contractor_name ?? ""} /></label></p>
+                  <p><label>{l("paymentDate")} <input name="due" type="date" defaultValue={batch.payment_due ?? ""} /></label></p>
+                  <button type="submit" className="ps-action" disabled={editLocked || state.dialog.role !== "worker"}>{l("saveDetails")}</button>
+                  {"Notification" in window && !notifications && <button type="button" className="ps-action" onClick={() => {
+                    void Notification.requestPermission().then(result => setNotifications(result === "granted"));
+                  }}>{l("browserReminder")}</button>}
+                </form>
+              </details>}
               <div className="ps-actions">
                 {(state.batch ? (state.dialog.role === "worker" ? workerTasks : otherTasks) : (["job"] as const)).map(task => <button type="button"
                   className="ps-action" key={task} disabled={editLocked} onClick={() => void action(task)}>{l(task)}</button>)}
+                {state.summary.events.some(event => event.replaces && event.role === state.dialog.role) &&
+                  <button className="ps-action" type="button" disabled={editLocked} onClick={() => void action("undo")}>{l("undoCorrection")}</button>}
                 {state.batch && state.guide !== "summary" && <button type="button" className="ps-action" disabled={editLocked}
                   onClick={() => void action("summary")}>{l("summary")}</button>}
               </div>
             </details>
           </section>
-          {state.batch ? <>
-            <RecordTotals summary={state.summary} lang={lang} />
-            <EventHistory events={state.summary.events} lang={lang} />
+          {reminders.length > 0 && <details className="ps-paper" open={reminders.some(item => item.reminder.status === "overdue")}>
+            <summary>{l("paymentReminders")} ({reminders.length})
+              {reminders.some(item => item.reminder.status === "overdue") && ` · ${l("paymentOverdue")}`}</summary>
+            <button type="button" className="ps-action" disabled={locked} onClick={() => void action("reminders")}>{l("listenReminders")}</button>
+            <ul className="ps-batch-list">{reminders.map(item => <li key={item.id}>
+              <button type="button" className="ps-action" disabled={editLocked || item.id === state.batch?.id} onClick={() => void action("select", item.id)}>
+                {l("batch")} #{item.number}{item.contractor_name && ` · ${item.contractor_name}`} · {item.payment_due && localDate(item.payment_due, lang)}
+              </button>
+              <p className={item.reminder.status === "overdue" ? "ps-caution" : "ps-source"}>
+                {l(item.reminder.status === "overdue" ? "paymentOverdue" : item.reminder.status === "due_today" ? "paymentToday" : "paymentUpcoming")} · {l("reminderRecorded")} {amount(item.reminder.balance)}
+                {item.accepted_balance != null && <> · {l("payableBalance")} {amount(item.accepted_balance)}</>}
+                {!!item.disputed_work && <><br />{l("disputed")}: {amount(item.disputed_work)}</>}
+                {!!item.disputed_deduction && <><br />{l("disputedStatus")} · {l("deduction")}: {amount(item.disputed_deduction)}</>}
+              </p>
+            </li>)}</ul>
+          </details>}
+          {state.batch || state.new_job_draft ? <>
+            <RecordTotals summary={state.summary} lang={lang} draft={state.new_job_draft} />
+            {state.batch && <EventHistory events={state.summary.events} lang={lang} />}
           </> : <p className="ps-empty">{l("empty")}</p>}
         </div>
       </div>}

@@ -28,6 +28,7 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
   const ctx = useRef<AudioContext | null>(null);
   const raf = useRef(0);
   const startedAt = useRef(0);
+  const opening = useRef(false);
   const stopRequested = useRef(false);
   const discard = useRef(false);
   const onBlobRef = useRef(onBlob);
@@ -55,13 +56,14 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
     if (rec && rec.state !== "inactive") rec.stop();
   }, []);
 
-  const start = useCallback(async () => {
-    if (recorder.current && recorder.current.state !== "inactive") return;
+  const start = useCallback(async (options?: { autoStop?: boolean; onSilence?: () => void }) => {
+    if (opening.current || (recorder.current && recorder.current.state !== "inactive")) return;
     const support = micSupportIssue();
     if (support) {
       setIssue(support);
       return;
     }
+    opening.current = true;
     stopRequested.current = false;
     discard.current = false;
     setPhase("starting");
@@ -71,9 +73,11 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
     } catch (err) {
       const name = (err as DOMException)?.name;
       setIssue(name === "NotAllowedError" || name === "SecurityError" ? "denied" : name === "NotFoundError" ? "no-device" : "error");
+      opening.current = false;
       setPhase("idle");
       return;
     }
+    opening.current = false;
     stream.current = media;
     if (stopRequested.current) {
       teardown();
@@ -82,7 +86,15 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
     }
     setIssue(null);
     const mimeType = pickMime();
-    const rec = new MediaRecorder(media, mimeType ? { mimeType } : undefined);
+    let rec: MediaRecorder;
+    try {
+      rec = new MediaRecorder(media, mimeType ? { mimeType } : undefined);
+    } catch {
+      teardown();
+      setIssue("error");
+      setPhase("idle");
+      return;
+    }
     const chunks: Blob[] = [];
     rec.ondataavailable = (e) => {
       if (e.data.size) chunks.push(e.data);
@@ -108,16 +120,28 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
       analyser = null;
     }
     const buf = new Uint8Array(analyser?.fftSize ?? 0);
+    let voicedFrames = 0;
+    let lastVoice = 0;
     const tick = () => {
+      const ms = performance.now() - startedAt.current;
       if (analyser) {
         analyser.getByteTimeDomainData(buf);
         let sum = 0;
         for (const v of buf) sum += ((v - 128) / 128) ** 2;
-        setLevel(Math.min(1, Math.sqrt(sum / buf.length) * 4));
+        const loudness = Math.min(1, Math.sqrt(sum / buf.length) * 4);
+        setLevel(loudness);
+        if (loudness >= 0.075) {
+          voicedFrames++;
+          lastVoice = ms;
+        }
       }
-      const ms = performance.now() - startedAt.current;
       setElapsed(ms);
-      if (ms > MAX_MS) stop();
+      if (options?.autoStop && analyser && voicedFrames >= 4 && ms - lastVoice > 1050) {
+        stop();
+      } else if (options?.autoStop && analyser && voicedFrames < 4 && ms > 6500) {
+        cancel();
+        options.onSilence?.();
+      } else if (ms > MAX_MS) stop();
       else raf.current = requestAnimationFrame(tick);
     };
     raf.current = requestAnimationFrame(tick);
@@ -125,14 +149,14 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
     startedAt.current = performance.now();
     rec.start();
     setPhase("recording");
-  }, [stop, teardown]);
+  }, [cancel, stop, teardown]);
 
   useEffect(
     () => () => {
-      if (recorder.current?.state === "recording") recorder.current.stop();
+      cancel();
       teardown();
     },
-    [teardown],
+    [cancel, teardown],
   );
 
   return { phase, issue, elapsed, level, start, stop, cancel };

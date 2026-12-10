@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal
 
 Role = Literal["worker", "contractor", "register"]
@@ -55,14 +56,35 @@ def reconcile(events: list[dict]) -> dict:
             missing.append("unclassified")
 
     def value(quantity):
-        return quantity * rate if rate is not None and quantity is not None else None
+        return int(Decimal(quantity) * Decimal(rate)) if rate is not None and quantity is not None else None
 
     gross = value(accepted)
     net = gross - deduction if gross is not None and deduction is not None else None
+    status = review.get("status", "open") if deduction_id and review.get("deduction_id") == deduction_id else "open"
+    agreed = deduction if status == "agreed" and deduction is not None else 0
+    payable = Decimal(gross) - Decimal(agreed) if gross is not None else None
+    difference = payable - Decimal(received) if payable is not None else None
+    completed = value(handover)
+    completed_remaining = Decimal(completed) - Decimal(agreed) - Decimal(received) if completed is not None else None
+    worker_balance = max(Decimal(0), completed_remaining) if completed_remaining is not None else None
+    contractor_balance = max(Decimal(0), difference) if difference is not None else None
     return {
+        "payment_summary": {
+            "completed": completed, "accepted": gross, "received": received,
+            "piece_difference": handover - accepted if handover is not None and accepted is not None else None,
+            "work_difference": int(Decimal(completed) - Decimal(gross)) if completed is not None and gross is not None else None,
+            "completed_balance": int(worker_balance) if worker_balance is not None else None,
+            "balance_difference": int(worker_balance - contractor_balance) if worker_balance is not None and contractor_balance is not None else None,
+            "unclassified_value": value(remainder) if remainder is not None and remainder > 0 else None,
+            "deductions": agreed, "net": int(payable) if payable is not None else None,
+            "balance": int(contractor_balance) if contractor_balance is not None else None,
+            "excess": int(max(0, -difference)) if difference is not None else None,
+            "pending": value(pending), "disputed_work": value(disputed),
+            "disputed_deduction": deduction if status == "disputed" else None,
+        },
         "terms": terms, "handover": handover, "accepted": accepted, "pending": pending,
         "disputed": disputed, "deduction_paise": deduction,
-        "deduction_status": review.get("status", "open") if deduction_id and review.get("deduction_id") == deduction_id else "open",
+        "deduction_status": status,
         "assessment_role": by_kind.get("assessment", {}).get("role"),
         "deduction_role": by_kind.get("deduction", {}).get("role"),
         "expected_paise": value(terms.get("quantity")), "accepted_paise": gross,

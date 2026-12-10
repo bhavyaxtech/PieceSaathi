@@ -4,6 +4,7 @@ export function useSettlementAudio() {
   const clip = useRef<{ audio: HTMLAudioElement; url: string } | null>(null);
   const finishPlayback = useRef<(() => void) | null>(null);
   const generation = useRef(0);
+  const [pending, setPending] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState(false);
 
@@ -16,6 +17,7 @@ export function useSettlementAudio() {
     }
     finishPlayback.current?.();
     finishPlayback.current = null;
+    setPending(false);
     setSpeaking(false);
   }, []);
 
@@ -23,27 +25,32 @@ export function useSettlementAudio() {
     stop();
     setError(false);
     const current = generation.current;
+    setPending(true);
     try {
       const blob = await fetchAudio();
-      if (current !== generation.current) return;
+      if (current !== generation.current) return false;
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
       clip.current = { audio, url };
-      audio.onended = stop;
+      let completed = false;
+      audio.onended = () => { completed = true; stop(); };
       audio.onerror = () => { stop(); setError(true); };
       const ended = new Promise<void>(resolve => { finishPlayback.current = resolve; });
       await audio.play();
+      if (current === generation.current) setPending(false);
       if (waitForEnd) {
         if (current === generation.current) setSpeaking(true);
         await ended;
-        return;
+        return completed;
       }
       if (current === generation.current) setSpeaking(true);
+      return current === generation.current;
     } catch {
       if (current === generation.current) { stop(); setError(true); }
+      return false;
     }
   }, [stop]);
 
   useEffect(() => stop, [stop]);
-  return { play, stop, speaking, error };
+  return { play, stop, pending, speaking, error };
 }

@@ -99,6 +99,8 @@ button.ps-example { grid-template-columns: auto 1fr; align-items: center; gap: .
 .ps-paper dt small, .ps-paper dd small, .ps-history small { color: var(--ps-muted); }
 .ps-paper dd { text-align: end; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ps-paper .ps-line-strong { color: var(--ps-green); font-weight: 700; }
+.ps-record-grid dd { flex-shrink: 0; white-space: nowrap; overflow-wrap: normal; }
+.ps-record-grid dd small { display: block; }
 .ps-paper dd .ps-status { margin-top: .15rem; }
 .ps-source { margin-top: .4rem !important; font-size: .78rem; }
 .ps-caution { border-left: .25rem solid #ae7028; background: #fff1da; color: #593612; padding: .65rem .85rem; margin-block: .4rem !important; }
@@ -130,3 +132,8 @@ button.ps-example { grid-template-columns: auto 1fr; align-items: center; gap: .
   .ps-slip .ps-paper h2, .ps-event-title { break-after: avoid; }
   .ps-slip li, .ps-slip dl > div { break-inside: avoid; }
 }
+
+.ps-shell .ps-voice-toggle { min-height: 48px; gap: .45rem; }
+
+.ps-shell .ps-share-work { gap: .35rem; }
+.ps-statement-text { width: 100%; box-sizing: border-box; font: inherit; }

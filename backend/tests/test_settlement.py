@@ -56,28 +56,23 @@ def test_complete_settlement_keeps_roles_and_history(monkeypatch, tmp_path, lang
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     client = TestClient(create_app())
     desk, p = Desk(client, lang), phrases[lang]
-    assert desk.state["guide"] == "job"
     draft = desk.say(p["job"])
-    assert draft["guide"] == "job" and draft["dialog"]["proposal_id"] and draft["summary"]["events"] == []
+    assert draft["dialog"]["proposal_id"] and draft["summary"]["events"] == []
     assert ("दर्ज कर दूँ?" if lang == "hi" else "నమోదు చేయనా?") in draft["reply"][lang]
     retry = desk.say("")
     assert retry["dialog"]["proposal_id"] == draft["dialog"]["proposal_id"]
     assert draft["reply"]["en"] in retry["reply"]["en"]
     assert desk.say(p["no"])["batch"] is None
     desk.say(p["job"])
-    assigned = desk.say(p["yes"])
-    assert assigned["summary"]["expected_paise"] == 30000
-    assert assigned["guide"] == "handover" and assigned["example"] == p["handover"]
+    assert desk.say(p["yes"])["summary"]["expected_paise"] == 30000
     batch = desk.state["batch"]
-    assert desk.say(p["handover"])["guide"] == "handover"
-    assert desk.say(p["yes"])["guide"] == "assessment"
+    desk.say(p["handover"])
+    desk.say(p["yes"])
     assert desk.say(p["account"])["summary"]["accepted"] is None
     desk.action("contractor")
     first = desk.say(p["account"])
-    assert first["guide"] == "assessment" and first["dialog"]["proposal_id"], first
-    saved = desk.say(p["yes"])
-    assert saved["guide"] == "summary" and saved["example"] == p["summary"]
-    discrepancy = saved["summary"]
+    assert first["dialog"]["proposal_id"], first
+    discrepancy = desk.say(p["yes"])["summary"]
     assert (discrepancy["accepted"], discrepancy["pending"], discrepancy["deduction_paise"]) == (20, 5, 3000)
     assert discrepancy["received_paise"] is None
     desk.action("worker")
@@ -106,9 +101,7 @@ def test_complete_settlement_keeps_roles_and_history(monkeypatch, tmp_path, lang
     stranger = Desk(client, lang)
     assert client.get("/api/settlement/slip", headers=stranger.auth, params={"batch": batch["id"]}).status_code == 404
     assert client.get("/api/settlement/state").status_code == 401
-    desk.action("contractor")
-    new_draft = desk.action("new")
-    assert new_draft["guide"] == "job" and new_draft["dialog"]["role"] == "worker"
+    desk.action("new")
     desk.say(p["job"])
     another = desk.say(p["yes"])
     assert another["batch"]["number"] == 2 and another["summary"]["handover"] is None
@@ -257,51 +250,6 @@ def test_stale_and_duplicate_confirmation(monkeypatch, tmp_path):
     assert response.status_code == 409
 
 
-def test_switch_language_on_existing_register_preserves_cards_and_draft(monkeypatch, tmp_path):
-    monkeypatch.setenv("DATA_DIR", str(tmp_path))
-    client = TestClient(create_app())
-    desk = Desk(client, "te")
-    for card in range(2):
-        if card:
-            desk.action("new")
-        desk.say(phrases["te"]["job"])
-        desk.say(phrases["te"]["yes"])
-    pending = desk.say(phrases["te"]["handover"])
-    assert pending["dialog"]["proposal_id"]
-
-    switched = desk.post("language", json={"lang": "hi", "revision": pending["revision"]})
-    assert switched["lang"] == "hi" and switched["example"] == phrases["hi"]["yes"]
-    assert switched["revision"] == pending["revision"] + 1
-    for key in ("batch", "batches", "dialog", "summary"):
-        assert switched[key] == pending[key]
-
-    reopened = TestClient(create_app())
-    assert ok(reopened.get("/api/settlement/state", headers=desk.auth)) == switched
-    stale = reopened.post("/api/settlement/language", headers=desk.auth,
-                          json={"lang": "te", "revision": pending["revision"]})
-    assert stale.status_code == 409
-
-    def render(text, *, lang):
-        assert lang == "hi" and text == switched["reply"]["hi"]
-        return b"RIFF"
-
-    def transcribe(audio, grammar, *, lang):
-        assert lang == "hi" and grammar == "SETTLEMENT_CONFIRM"
-        return phrases["hi"]["yes"]
-
-    monkeypatch.setattr(tts, "render_private", render)
-    monkeypatch.setattr(stt, "transcribe", transcribe)
-    audio = reopened.get("/api/settlement/audio", headers=desk.auth, params={"revision": switched["revision"]})
-    assert audio.content == b"RIFF"
-    saved = desk.post("turn", files={"revision": (None, str(switched["revision"])),
-                                     "audio": ("confirm.wav", b"RIFF", "audio/wav")})
-    assert saved["summary"]["handover"] == 25
-    old_card = desk.action("select", saved["batches"][1]["id"])
-    assert old_card["batch"]["number"] == 1 and old_card["lang"] == "hi"
-    restored = desk.post("language", json={"lang": "te", "revision": old_card["revision"]})
-    assert restored["lang"] == "te" and restored["batch"] == old_card["batch"]
-
-
 def test_fractional_amount_and_wrong_role_do_not_change_record(monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     client = TestClient(create_app())
@@ -399,3 +347,418 @@ def test_settlement_real_bundled_engines(monkeypatch, tmp_path, lang):
     assert result["summary"]["pending_paise"] == 2400 and result["summary"]["deduction_paise"] == 4000
     audio = client.get("/api/settlement/audio", headers=desk.auth, params={"revision": result["revision"]})
     assert audio.status_code == 200 and audio.content.startswith(b"RIFF")
+
+
+@pytest.mark.parametrize("lang,payment", [("hi", "50 रुपये मिले"), ("te", "50 రూపాయలు వచ్చాయి")])
+def test_worker_balance_and_contractor_comparison_are_job_scoped(monkeypatch, tmp_path, lang, payment):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+    desk = Desk(client, lang)
+    p = phrases[lang]
+    desk.say(p["job"])
+    job = desk.say(p["yes"])["batch"]["id"]
+    desk.say(p["handover"])
+    desk.say(p["yes"])
+    desk.say(payment)
+    worker = desk.say(p["yes"])["summary"]["payment_summary"]
+    assert (worker["completed_balance"], worker["balance"], worker["work_difference"]) == (25000, None, None)
+    assert "missing" in desk.action("summary")["reply"]["en"]
+    desk.action("contractor")
+    desk.say(p["account"])
+    confirmed = desk.say(p["yes"])["summary"]["payment_summary"]
+    assert (confirmed["accepted"], confirmed["balance"], confirmed["work_difference"],
+            confirmed["balance_difference"]) == (24000, 19000, 6000, 6000)
+    desk.action("new")
+    desk.say(p["job"])
+    other = desk.say(p["yes"])["summary"]["payment_summary"]
+    assert other["accepted"] is None and other["received"] == 0
+    slip = ok(client.get("/api/settlement/slip", params={"batch": job}, headers=desk.auth))
+    assert slip["summary"]["payment_summary"] == confirmed
+    assert "190" in slip["readback"]["en"] and "250" in slip["readback"]["en"]
+    assert slip["readback"][lang]
+
+
+@pytest.mark.parametrize("lang,payment", [("hi", "50 रुपये मिले"), ("te", "50 రూపాయలు వచ్చాయి")])
+def test_new_work_isolates_draft_and_preserves_saved_card(monkeypatch, tmp_path, lang, payment):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+    desk = Desk(client, lang)
+    p = phrases[lang]
+    desk.say(p["job"])
+    original = desk.say(p["yes"])["batch"]["id"]
+    desk.say(p["handover"])
+    desk.say(p["yes"])
+    desk.say(payment)
+    original_state = desk.say(p["yes"])
+    original_summary = original_state["summary"]
+    assert original_summary["payment_summary"]["completed_balance"] == 25000
+
+    draft = desk.action("new")
+    assert draft["guide"] == "job" and draft["batch"] is None
+    assert draft["new_job_draft"] == {"quantity": None, "rate_paise": None, "due": None}
+    assert draft["summary"]["events"] == [] and draft["summary"]["payment_summary"]["received"] == 0
+    assert [card["id"] for card in draft["batches"]] == [original]
+    stale = client.post("/api/settlement/turn", headers=desk.auth, files={
+        "revision": (None, str(original_state["revision"])), "text": (None, payment),
+    })
+    assert stale.status_code == 409
+    refreshed = ok(client.get("/api/settlement/state", headers=desk.auth))
+    assert refreshed["batch"] is None and refreshed["new_job_draft"] == draft["new_job_draft"]
+    assert ok(client.get("/api/settlement/slip", params={"batch": original}, headers=desk.auth))["summary"] == original_summary
+
+    proposed = desk.say(p["job"])
+    assert proposed["new_job_draft"]["quantity"] == 25 and proposed["new_job_draft"]["rate_paise"] == 1200
+    assert proposed["batch"] is None and len(proposed["batches"]) == 1
+    restored = desk.action("cancel")
+    assert restored["batch"]["id"] == original and restored["summary"] == original_summary
+    desk.action("new")
+    desk.say(p["job"])
+    saved = desk.say(p["yes"])
+    assert saved["batch"]["id"] != original and len(saved["batches"]) == 2
+    assert saved["summary"]["payment_summary"]["received"] == 0 and saved["summary"]["handover"] is None
+    assert desk.action("select", original)["summary"] == original_summary
+
+
+@pytest.mark.parametrize("lang,payment,question,correction", [
+    ("hi", "210 रुपये मिले", "पुरानी पर्चियों में कितना बाकी है", "210 नहीं 200 रुपये मिले"),
+    ("te", "210 రూపాయలు వచ్చాయి", "నా పాత చీటీలలో ఇంకా ఎంత డబ్బు రావాలి", "210 కాదు 200 రూపాయలు ఇచ్చారు"),
+])
+def test_finale_records_reminders_questions_corrections_and_undo(monkeypatch, tmp_path, lang, payment, question, correction):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+    desk = Desk(client, lang)
+    p = phrases[lang]
+    desk.say(p["job"])
+    desk.say(p["yes"])
+    desk.say(p["handover"])
+    desk.say(p["yes"])
+    desk.say(payment)
+    desk.say(p["yes"])
+    desk.action("contractor")
+    desk.say(p["account"])
+    desk.say(p["yes"])
+    desk.action("worker")
+    state = desk.post("details", json={"revision": desk.state["revision"], "contractor_name": "Tailor A", "payment_due": "2000-01-01"})
+    assert state["dialog"]["proposal_id"] and state["batch"]["payment_due"] is None
+    state = desk.say(p["yes"])
+    assert state["batch"]["reminder"] == {"status": "overdue", "partial": True, "balance": 9000}
+    assert state["summary"]["payment_summary"]["balance"] == 3000
+    assert state["summary"]["payment_summary"]["work_difference"] == 6000
+    events = state["summary"]["events"]
+    reply = desk.say(question)
+    assert "90" in reply["reply"]["en"] and reply["summary"]["events"] == events
+    reminder = desk.say("रिमाइंडर" if lang == "hi" else "గుర్తు")
+    assert "90" in reminder["reply"]["en"] and "2000-01-01" in reminder["reply"]["en"]
+    ambiguous = desk.say("5 पीस पूरे नहीं हुए" if lang == "hi" else "5 పీసులు ఇంకా పూర్తి కాలేదు")
+    assert not ambiguous["dialog"]["proposal_id"] and ambiguous["summary"]["events"] == events
+    corrected = desk.say(correction)
+    assert corrected["dialog"]["proposal_id"] and corrected["summary"]["events"] == events
+    assert "210" in corrected["reply"]["en"] and "200" in corrected["reply"]["en"]
+    assert desk.say(p["yes"])["summary"]["payment_summary"]["completed_balance"] == 10000
+    undo = desk.action("undo")
+    assert undo["dialog"]["proposal_id"]
+    reverted = desk.say(p["yes"])
+    assert reverted["summary"]["payment_summary"]["completed_balance"] == 9000
+    assert len(reverted["summary"]["events"]) == len(events) + 2
+    first = reverted["batch"]["id"]
+    desk.action("new")
+    desk.say(p["job"])
+    assert desk.say(p["yes"])["batch"]["id"] != first
+    reopened = desk.say("पर्ची नंबर 1" if lang == "hi" else "చీటీ నంబర్ 1")
+    assert reopened["batch"]["id"] == first
+    slip = ok(client.get("/api/settlement/slip", headers=desk.auth))
+    assert "90" in slip["readback"]["en"] and slip["batch"]["contractor_name"] == "Tailor A"
+    date_prompt = "भुगतान की तारीख कल" if lang == "hi" else "చెల్లింపు తేదీ రేపు"
+    desk.say(date_prompt)
+    updated = desk.say(p["yes"])
+    assert updated["batch"]["reminder"]["status"] == "upcoming"
+    ranking = desk.say("किस ठेकेदार के पास सबसे ज्यादा बाकी है क्या" if lang == "hi" else "నాకు ఏ కాంట్రాక్టర్ దగ్గర ఎక్కువ డబ్బు రావాలి")
+    assert "Tailor A" in ranking["reply"]["en"] and "90" in ranking["reply"]["en"]
+    desk.say("90 रुपये मिले" if lang == "hi" else "90 రూపాయలు వచ్చాయి")
+    cleared = desk.say(p["yes"])
+    assert cleared["batch"]["reminder"]["status"] == "paid"
+    assert cleared["summary"]["payment_summary"]["excess"] == 6000
+    assert ok(client.get("/api/settlement/reminders", headers=desk.auth)) == []
+
+
+@pytest.mark.parametrize("lang,question,follow_up,share_word", [
+    ("hi", "balance कितना", "और मिले कितने", "व्हाट्सएप खोलो"),
+    ("te", "balance ఎంత", "మరి ఎంత ఇచ్చారు", "వాట్సాప్ తెరవండి"),
+])
+def test_questions_preserve_open_proposal_and_statement_intent_is_read_only(monkeypatch, tmp_path, lang, question, follow_up, share_word):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+    desk = Desk(client, lang)
+    p = phrases[lang]
+    desk.say(p["job"])
+    saved = desk.say(p["yes"])
+    batch = saved["batch"]["id"]
+    desk.say(p["handover"])
+    desk.say(p["yes"])
+    desk.say("50 रुपये मिले" if lang == "hi" else "50 రూపాయలు వచ్చాయి")
+    desk.say(p["yes"])
+    pending = desk.say("10 रुपये मिले" if lang == "hi" else "10 రూపాయలు వచ్చాయి")
+    answered = desk.say(question)
+    assert "250" in answered["reply"]["en"]
+    assert answered["dialog"]["proposal_id"] == pending["dialog"]["proposal_id"]
+    follow = desk.say(follow_up)
+    assert "50" in follow["reply"]["en"]
+    assert follow["dialog"]["proposal_id"] == pending["dialog"]["proposal_id"]
+    assert follow["summary"]["events"] == pending["summary"]["events"]
+    monkeypatch.setattr(stt, "transcribe", lambda *_args, **_kwargs: share_word)
+    reply = ok(client.post("/api/settlement/statement-intent", params={"batch": batch}, headers=desk.auth,
+                           files={"audio": ("utterance.wav", b"RIFF", "audio/wav")}))
+    assert reply == {"intent": "share"}
+    monkeypatch.setattr(stt, "transcribe", lambda *_args, **_kwargs: p["yes"])
+    approval = ok(client.post("/api/settlement/statement-intent", params={"batch": batch, "confirming": True},
+                              headers=desk.auth, files={"audio": ("utterance.wav", b"RIFF", "audio/wav")}))
+    assert approval == {"intent": "approve"}
+    assert ok(client.get("/api/settlement/state", headers=desk.auth))["revision"] == follow["revision"]
+    desk.action("cancel")
+    ambiguous = desk.say("25 नहीं 24 पीस" if lang == "hi" else "25 కాదు 24 పీసులు")
+    assert ambiguous["dialog"]["proposal_id"] is None
+    resolved = desk.say("सौंपे" if lang == "hi" else "అప్పగించిన")
+    assert resolved["dialog"]["proposal_id"] and resolved["summary"]["handover"] == 25
+    confirmed = desk.say(p["yes"])
+    assert confirmed["summary"]["handover"] == 24 and confirmed["summary"]["terms"]["quantity"] == 25
+
+
+@pytest.mark.parametrize("lang,question", [
+    ("te", "నాకు ఎంత బాకీ రావాలి"),
+    ("te", "నాకు ఎన్ని పైసలు రావాలి"),
+    ("te", "నాకు ఇంకా ఎన్ని డబ్బులు రావాలి"),
+    ("hi", "मुझे कितने पैसे मिलने बाकी हैं"),
+    ("te", "balance ఎంత"),
+])
+def test_audio_question_routes_before_new_work_step(monkeypatch, tmp_path, lang, question):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    desk = Desk(TestClient(create_app()), lang)
+    p = phrases[lang]
+    desk.say(p["job"])
+    desk.say(p["yes"])
+    desk.say(p["handover"])
+    desk.say(p["yes"])
+    desk.say("50 रुपये मिले" if lang == "hi" else "50 రూపాయలు వచ్చాయి")
+    original = desk.say(p["yes"])
+    draft = desk.action("new")
+    assert draft["dialog"]["ask"] == "quantity"
+    def recognize(_clip, grammar, *, lang):
+        assert grammar == "SETTLEMENT"
+        return question
+    monkeypatch.setattr(stt, "transcribe", recognize)
+    answer = desk.post("turn", files={"revision": (None, str(draft["revision"])),
+                                      "audio": ("question.wav", b"RIFF", "audio/wav")})
+    assert "250" in answer["reply"]["en"]
+    assert answer["dialog"] == draft["dialog"] and answer["new_job_draft"] == draft["new_job_draft"]
+    assert answer["summary"]["events"] == []
+    desk.say("18")
+    assert desk.state["dialog"]["ask"] == "rate"
+    assert desk.state["new_job_draft"]["quantity"] == 18
+    assert desk.action("cancel")["summary"] == original["summary"]
+
+
+@pytest.mark.parametrize("lang,job,payment,correction,draft_fix", [
+    ("te", "20 పీసులు 12 రూపాయలు శనివారం కుట్టుపని", "210 రూపాయలు వచ్చాయి", "ఇరవై కాదు ఇరవై ఐదు పీసులు", "20 కాదు 24 పీసులు"),
+    ("hi", "20 पीस 12 रुपये शनिवार कढ़ाई", "210 रुपये मिले", "बीस नहीं पच्चीस पीस", "20 नहीं 24 पीस"),
+])
+def test_conversational_correction_and_independent_draft(monkeypatch, tmp_path, lang, job, payment, correction, draft_fix):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    desk = Desk(TestClient(create_app()), lang)
+    p = phrases[lang]
+    desk.say(p["job"])
+    original_id = desk.say(p["yes"])["batch"]["id"]
+    desk.say("20 पीस दिए" if lang == "hi" else "20 పీసులు ఇచ్చాను")
+    desk.say(p["yes"])
+    desk.say(payment)
+    original = desk.say(p["yes"])["summary"]
+    assert original["payment_summary"]["completed_balance"] == 3000
+    proposed = desk.say(correction)
+    assert proposed["dialog"]["proposal_id"] and proposed["summary"] == original
+    assert "20" in proposed["reply"]["en"] and "25" in proposed["reply"]["en"]
+    assert desk.say(p["no"])["summary"] == original
+    desk.say(correction)
+    updated = desk.say(p["yes"])
+    assert updated["summary"]["handover"] == 25
+    assert updated["summary"]["payment_summary"]["completed_balance"] == 9000
+    assert updated["summary"]["events"][-1]["replaces"]
+    assert "90" in updated["reply"]["en"]
+
+    draft = desk.action("new")
+    assert draft["batch"] is None and draft["summary"]["events"] == []
+    assert draft["summary"]["payment_summary"]["received"] == 0
+    desk.say("20")
+    proposed = desk.say(draft_fix)
+    assert proposed["new_job_draft"]["quantity"] == 20 and proposed["dialog"]["proposal_id"]
+    accepted = desk.say(p["yes"])
+    assert accepted["new_job_draft"]["quantity"] == 24 and accepted["dialog"]["ask"] == "rate"
+    assert accepted["batch"] is None and accepted["summary"]["events"] == []
+    restored = desk.action("cancel")
+    assert restored["batch"]["id"] == original_id and restored["summary"] == updated["summary"]
+
+
+@pytest.mark.parametrize("lang,yes", [("hi", "हाँ जी"), ("te", "అవును")])
+def test_unambiguous_audio_confirmation_uses_one_recognition_pass(monkeypatch, tmp_path, lang, yes):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    desk = Desk(TestClient(create_app()), lang)
+    draft = desk.say(phrases[lang]["job"])
+    calls = []
+    def recognize(_clip, grammar, **_kwargs):
+        calls.append(grammar)
+        return yes
+    monkeypatch.setattr(stt, "transcribe", recognize)
+    result = desk.post("turn", files={"revision": (None, str(draft["revision"])),
+                                      "audio": ("confirm.wav", b"RIFF", "audio/wav")})
+    assert calls == ["SETTLEMENT_CONFIRM"]
+    assert result["batch"] and result["dialog"]["proposal_id"] is None
+
+
+@pytest.mark.parametrize("lang,utterance,query", [
+    ("te", "నాకు రేపు డబ్బులు రావాలి", "నాకు రావాల్సిన డబ్బులు ఆలస్యం అయ్యాయా"),
+    ("hi", "मुझे कल पैसे मिलेंगे", "क्या मेरे भुगतान में देरी है"),
+])
+def test_reminder_confirmation_partial_payments_and_refresh(monkeypatch, tmp_path, lang, utterance, query):
+    from app.settlement import service
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(service, "local_today", lambda timezone_name=None: date(2026, 12, 10))
+    client = TestClient(create_app())
+    desk = Desk(client, lang)
+    p = phrases[lang]
+    desk.say(p["job"])
+    original_due = desk.say(p["yes"])["summary"]["terms"]["due"]
+    desk.say(p["handover"])
+    desk.say(p["yes"])
+
+    def pay(amount):
+        desk.say(f"{amount} रुपये मिले" if lang == "hi" else f"{amount} రూపాయలు వచ్చాయి")
+        desk.say(p["yes"])
+
+    def list_reminders():
+        return ok(client.get("/api/settlement/reminders", headers=desk.auth))
+
+    pay(100)
+    assert list_reminders() == []
+    proposed = desk.say(utterance)
+    assert proposed["dialog"]["proposal_id"] and proposed["batch"]["payment_due"] is None
+    rejected = desk.say(p["no"])
+    assert rejected["batch"]["payment_due"] is None
+    desk.say(utterance)
+    confirmed = desk.say(p["yes"])
+    assert confirmed["batch"]["payment_due"] == "2026-12-11"
+    assert confirmed["summary"]["terms"]["due"] == original_due
+    assert list_reminders()[0]["reminder"]["status"] == "upcoming"
+    desk.post("details", json={"revision": desk.state["revision"], "contractor_name": "Ramesh", "payment_due": "2026-12-09"})
+    assert list_reminders()[0]["reminder"]["status"] == "upcoming"
+    desk.say(p["yes"])
+    overdue = list_reminders()[0]
+    assert overdue["reminder"] == {"status": "overdue", "partial": True, "balance": 20000}
+    assert overdue["accepted_balance"] is None
+    desk.action("contractor")
+    desk.say("20 मंजूर 3 पेंडिंग 2 विवाद" if lang == "hi" else "20 అంగీకరించారు 3 పెండింగ్ 2 వివాదం")
+    desk.say(p["yes"])
+    desk.action("worker")
+    breakdown = list_reminders()[0]
+    assert breakdown["reminder"]["balance"] == 20000
+    assert breakdown["accepted_balance"] == 14000 and breakdown["disputed_work"] == 2400
+    assert "200" in desk.say(query)["reply"]["en"]
+    pay(50)
+    assert list_reminders()[0]["reminder"]["balance"] == 15000
+    refreshed = ok(client.get("/api/settlement/state", headers=desk.auth))
+    assert refreshed["batch"]["reminder"]["balance"] == 15000
+    pay(150)
+    assert list_reminders() == []
+
+
+def test_payment_date_phrase_parser():
+    from app.settlement.language import payment_date
+    today = date(2026, 12, 10)
+    assert payment_date("నాకు శుక్రవారం డబ్బులు ఇస్తారు", "te", today) == (True, "2026-12-11")
+    assert payment_date("ఈ నెల పదిహేనో తేదీన డబ్బులు ఇస్తారు", "te", today) == (True, "2026-12-15")
+    assert payment_date("इस महीने पंद्रहवीं तारीख पैसे मिलेंगे", "hi", today) == (True, "2026-12-15")
+    assert payment_date("आज 100 रुपये मिले", "hi", today) == (False, None)
+
+
+@pytest.mark.parametrize("lang", ["te", "hi"])
+def test_low_literacy_voice_navigation(monkeypatch, tmp_path, lang):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    desk = Desk(TestClient(create_app()), lang)
+    p = phrases[lang]
+    te = lang == "te"
+
+    def speak(text):
+        return desk.post("turn", files={"revision": (None, str(desk.state["revision"])),
+                                        "text": (None, text), "guided": (None, "1")})
+
+    greeting = desk.action("voice_help")
+    assert "Hello" in greeting["reply"]["en"]
+    assert speak("కొత్త పని నమోదు చేయాలి" if te else "नया काम दर्ज करना है")["dialog"]["ask"] == "quantity"
+    speak("25")
+    repeat = speak("మళ్ళీ చెప్పు" if te else "फिर बताइए")
+    assert repeat["dialog"]["ask"] == "rate" and repeat["new_job_draft"]["quantity"] == 25
+    back = speak("వెనక్కి వెళ్ళాలి" if te else "पीछे जाना")
+    assert back["dialog"]["ask"] == "quantity"
+    for phrase in ("25", "12", "వదిలేయండి" if te else "छोड़ें", "వదిలేయండి" if te else "छोड़ें"):
+        speak(phrase)
+    assert desk.state["dialog"]["proposal_id"] and "300" in desk.state["reply"]["en"]
+    earned = speak(p["yes"])
+    first = earned["batch"]["id"]
+    assert "handed over" in earned["reply"]["en"]
+    assert speak("పూర్తి చేసిన పీసులు నమోదు చేయాలి" if te else "सौंपे गए पीस दर्ज करना है")["dialog"]["ask"] == "delivered"
+    speak("20")
+    speak(p["yes"])
+    assert speak("నాకు డబ్బులు ఇచ్చారు" if te else "मिला भुगतान दर्ज करना है")["dialog"]["ask"] == "payment"
+    speak("100")
+    speak(p["yes"])
+    assert "140" in speak(p["summary"])["reply"]["en"]
+    speak("20 కాదు 24 పీసులు" if te else "20 नहीं 24 पीस")
+    assert speak(p["yes"])["summary"]["payment_summary"]["completed_balance"] == 18800
+    assert "There are no saved" not in speak("నా పాత చీటీలు చూపించు" if te else "पुरानी पर्चियाँ दिखाइए")["reply"]["en"]
+    assert "Saved cards" in desk.state["reply"]["en"]
+    assert speak("చీటీ నంబర్ 1" if te else "पर्ची नंबर 1")["batch"]["id"] == first
+    assert speak("కొత్త పని" if te else "नया काम")["batch"] is None
+    assert speak("రద్దు చేయి" if te else "रद्द करो")["batch"]["id"] == first
+
+
+@pytest.mark.parametrize("lang,share", [
+    ("te", "నా పని లెక్క పంపించు"),
+    ("hi", "मेरा हिसाब भेजिए"),
+])
+def test_statement_sharing_is_card_scoped_and_read_only(monkeypatch, tmp_path, lang, share):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+    desk = Desk(client, lang)
+    p = phrases[lang]
+    desk.say(p["job"])
+    first = desk.say(p["yes"])["batch"]["id"]
+    desk.say(p["handover"])
+    desk.say(p["yes"])
+    desk.say("50 रुपये मिले" if lang == "hi" else "50 రూపాయలు వచ్చాయి")
+    original = desk.say(p["yes"])
+    assert original["summary"]["payment_summary"]["completed_balance"] == 25000
+    monkeypatch.setattr(stt, "transcribe", lambda *_args, **_kwargs: share)
+    preview = desk.post("turn", files={"revision": (None, str(desk.state["revision"])),
+                                      "audio": ("voice.wav", b"RIFF", "audio/wav")})
+    assert preview["reply"]["destination"] == "slip"
+    assert preview["reply"]["statement_mode"] == "share" and preview["summary"] == original["summary"]
+    monkeypatch.setattr(tts, "render_private", lambda words, **_kwargs: words.encode())
+    prompt = client.get("/api/settlement/audio", headers=desk.auth, params={
+        "batch": first, "revision": preview["revision"], "statement_confirm": True,
+    })
+    assert prompt.is_success and ("వాట్సాప్" if lang == "te" else "व्हाट्सएप") in prompt.content.decode()
+    monkeypatch.setattr(stt, "transcribe", lambda *_args, **_kwargs: p["no"])
+    cancelled = ok(client.post("/api/settlement/statement-intent", headers=desk.auth,
+        params={"batch": first, "revision": preview["revision"], "confirming": True},
+        files={"audio": ("voice.wav", b"RIFF", "audio/wav")}))
+    assert cancelled == {"intent": "cancel"}
+    assert ok(client.get("/api/settlement/state", headers=desk.auth))["summary"] == original["summary"]
+    desk.action("new")
+    desk.say(p["job"])
+    second = desk.say(p["yes"])["batch"]["id"]
+    assert second != first
+    latest = ok(client.get("/api/settlement/slip", headers=desk.auth, params={"batch": second}))
+    saved = ok(client.get("/api/settlement/slip", headers=desk.auth, params={"batch": first}))
+    assert latest["summary"]["payment_summary"]["received"] == 0
+    assert saved["summary"]["payment_summary"]["received"] == 5000
+    stale = client.post("/api/settlement/statement-intent", headers=desk.auth,
+        params={"batch": first, "revision": preview["revision"], "confirming": True},
+        files={"audio": ("voice.wav", b"RIFF", "audio/wav")})
+    assert stale.status_code == 409

@@ -38,6 +38,10 @@ def digest(token: str) -> str:
 def initialize(db: sqlite3.Connection) -> None:
     for statement in SCHEMA:
         db.execute(statement)
+    columns = {column["name"] for column in db.execute("PRAGMA table_info(settlement_batches)")}
+    for column in ("contractor_name", "payment_due"):
+        if column not in columns:
+            db.execute(f"ALTER TABLE settlement_batches ADD COLUMN {column} TEXT")
 
 
 def create(lang: str) -> str:
@@ -57,9 +61,14 @@ def session(db: sqlite3.Connection, token: str) -> sqlite3.Row | None:
 
 def view(db: sqlite3.Connection, row: sqlite3.Row, batch_id: str | None = None) -> dict:
     batches = [dict(batch) for batch in db.execute(
-        "SELECT id,number,created_at FROM settlement_batches WHERE session_id=? ORDER BY number DESC", (row["id"],)
+        "SELECT id,number,created_at,contractor_name,payment_due FROM settlement_batches WHERE session_id=? ORDER BY number DESC", (row["id"],)
     )]
-    active = next((batch for batch in batches if batch["id"] == (batch_id or row["active_batch"])), None)
+    draft = json.loads(row["dialog_json"])
+    # Keep the saved selection as the cancel target while a new draft has its own empty ledger.
+    selected = batch_id
+    if selected is None and not (draft.get("mode") == "job" and draft.get("new_batch")):
+        selected = row["active_batch"]
+    active = next((batch for batch in batches if batch["id"] == selected), None)
     events = []
     if active:
         for event in db.execute("""SELECT id,kind,role,input_method,payload,replaces,created_at
@@ -68,7 +77,7 @@ def view(db: sqlite3.Connection, row: sqlite3.Row, batch_id: str | None = None) 
             item["data"] = json.loads(item.pop("payload"))
             events.append(item)
     return {"batch": active, "batches": batches, "revision": row["revision"], "lang": row["lang"],
-            "dialog": json.loads(row["dialog_json"]), "reply": json.loads(row["reply_json"]) if row["reply_json"] else None,
+            "dialog": draft, "reply": json.loads(row["reply_json"]) if row["reply_json"] else None,
             "summary": reconcile(events)}
 
 

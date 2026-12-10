@@ -1,4 +1,5 @@
 from typing import Literal
+from datetime import date
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -21,8 +22,21 @@ class LanguageChange(Start):
 
 class Action(BaseModel):
     revision: int = Field(ge=0)
-    command: Literal["new", "job", "handover", "assessment", "deduction", "review", "payment", "worker", "contractor", "register", "summary", "slip", "cancel", "select", "edit_quantity", "edit_rate"]
+    command: Literal["new", "job", "handover", "assessment", "deduction", "review", "payment", "worker", "contractor", "register", "summary", "slip", "cancel", "select", "edit_quantity", "edit_rate", "undo", "reminders", "voice_help"]
     batch: str | None = None
+
+
+class JobDetails(BaseModel):
+    revision: int = Field(ge=0)
+    contractor_name: str | None = Field(default=None, max_length=80)
+    payment_due: date | None = None
+
+
+@router.post("/details")
+def details(body: JobDetails, authorization: str | None = Header(None)):
+    name = " ".join(body.contractor_name.split()) if body.contractor_name else None
+    return service.details(_token(authorization), body.revision, name or None,
+                           body.payment_due.isoformat() if body.payment_due else None)
 
 
 class Confirmation(BaseModel):
@@ -57,8 +71,8 @@ def switch_language(body: LanguageChange, authorization: str | None = Header(Non
 
 
 @router.post("/action")
-def action(body: Action, authorization: str | None = Header(None)):
-    return service.action(_token(authorization), body.revision, body.command, body.batch)
+def action(body: Action, authorization: str | None = Header(None), x_time_zone: str | None = Header(None)):
+    return service.action(_token(authorization), body.revision, body.command, body.batch, x_time_zone)
 
 
 @router.post("/confirm")
@@ -67,7 +81,7 @@ def confirm(body: Confirmation, authorization: str | None = Header(None)):
 
 
 @router.post("/turn")
-async def turn(request: Request, authorization: str | None = Header(None)):
+async def turn(request: Request, authorization: str | None = Header(None), x_time_zone: str | None = Header(None)):
     token = _token(authorization)
     async with request.form(max_files=1, max_fields=3) as form:
         revision = form.get("revision")
@@ -82,12 +96,32 @@ async def turn(request: Request, authorization: str | None = Header(None)):
             audio = await value.read(2_000_001)
             if len(audio) > 2_000_000:
                 raise HTTPException(413, "The recording is too large")
-            return await run_in_threadpool(service.turn, token, int(revision), audio=audio)
+            return await run_in_threadpool(service.turn, token, int(revision), audio=audio, timezone_name=x_time_zone, guided=form.get("guided") == "1")
         if field == "text" and isinstance(value, str) and len(value) <= 300:
-            return await run_in_threadpool(service.turn, token, int(revision), text=value)
+            return await run_in_threadpool(service.turn, token, int(revision), text=value, timezone_name=x_time_zone, guided=form.get("guided") == "1")
         if field == "sample" and value == "1":
-            return await run_in_threadpool(service.turn, token, int(revision), sample=True)
+            return await run_in_threadpool(service.turn, token, int(revision), sample=True, timezone_name=x_time_zone, guided=form.get("guided") == "1")
         raise HTTPException(422, "Invalid speech input")
+
+
+@router.get("/reminders")
+def reminders(response: Response, authorization: str | None = Header(None), x_time_zone: str | None = Header(None)):
+    response.headers["Cache-Control"] = "no-store"
+    return service.reminders(_token(authorization), x_time_zone)
+
+
+@router.post("/statement-intent")
+async def statement_intent(batch: str, request: Request, confirming: bool = False, revision: int | None = None, authorization: str | None = Header(None)):
+    token = _token(authorization)
+    async with request.form(max_files=1, max_fields=1) as form:
+        audio = form.get("audio")
+        if not isinstance(audio, UploadFile):
+            raise HTTPException(422, "Provide a voice recording")
+        clip = await audio.read(2_000_001)
+    if len(clip) > 2_000_000:
+        raise HTTPException(413, "The recording is too large")
+    result = await run_in_threadpool(service.statement_intent, token, batch, clip, confirming, revision)
+    return {"intent": result}
 
 
 @router.get("/slip")
@@ -105,8 +139,8 @@ def example_audio(revision: int, authorization: str | None = Header(None)):
 
 
 @router.get("/audio")
-def audio(revision: int = 0, batch: str | None = None, authorization: str | None = Header(None)):
-    wav = service.audio(_token(authorization), revision, batch)
+def audio(revision: int = 0, batch: str | None = None, statement_confirm: bool = False, authorization: str | None = Header(None)):
+    wav = service.audio(_token(authorization), revision, batch, statement_confirm)
     if not wav:
         raise HTTPException(503, "Spoken readback is unavailable")
     return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})

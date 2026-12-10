@@ -18,9 +18,9 @@ Money uses integer paise. Whole-rupee speech input and derived spoken values are
 
 `POST /api/settlement/sessions` accepts `lang: hi|te` and returns a bearer token and state. Subsequent requests use `Authorization: Bearer …`.
 
-- `GET /state` reads the active batch, revision, normalized dialog status, current readback and committed summary. The `guide` field identifies the current voice step (`job`, `handover`, `assessment` or `summary`). An open draft for one of the recording steps takes precedence. Otherwise, the guide points to the first missing record, or the summary when all three records have been confirmed.
-- `POST /language` accepts `revision` and `lang: hi|te`. It updates the current session's language for the UI, input and readback while retaining its active batch, saved batches and pending dialog.
-- `POST /action` changes role, starts or cancels a draft, selects a saved batch, or reads the summary. `new` starts a worker draft for a separate job card. It does not book financial changes. During a pending job confirmation, `edit_quantity` or `edit_rate` reopens only that field. A revised entry requires a fresh confirmation.
+- `GET /state` reads the active batch, revision, normalized dialog status, current readback and committed summary.
+- `POST /language` accepts `lang: hi|te` and the current revision. It updates the screen and speech language for the same session, retaining the active batch, saved cards and any draft.
+- `POST /action` changes role, starts or cancels a draft, selects a saved batch, or reads the summary. It does not book financial changes.
 - `POST /turn` accepts one multipart input (`audio`, `text` or the labelled `sample`) and a `revision`. As with audio, a text turn must pass through confirmation. The sample is synthesized using the bundled engine and passed through real STT.
   At Step 3, the speaker can name the contractor or register as the source before entering numbers. The resulting readback names the selected source.
 - `POST /confirm` accepts the revision, exact proposal ID and `yes|no`. Voice confirmation uses the same finalization logic. A repeated committed proposal is idempotent.
@@ -28,6 +28,14 @@ Money uses integer paise. Whole-rupee speech input and derived spoken values are
 - `GET /slip?batch=…` returns an owned batch and its summary. `GET /audio?revision=…` synthesizes the matching readback in memory. Optional `batch` reads the slip summary at that revision. New records do not use the legacy public WAV cache.
 
 The client captures the revision before recording. The service checks it before and after recognition and applies changes in one transaction. A stale turn returns 409. A failed audio decode or an incomplete record re-prompts without committing the draft.
+
+## Finale workflows
+
+- The optional job-card fields `contractor_name` and `payment_due` are added in place on startup. Existing forms and events keep their IDs. `POST /details` updates only the active worker card at the supplied revision. The payment date is separate from the work deadline.
+- Reminder status is calculated from the recorded worker balance and the payment date in India time. Browser reminders are opt-in and operate while the page is open. Saved-card questions and contractor rankings exclude incomplete records.
+- Say “పాత చీటీలలో ఎంత డబ్బు రావాలి”, “చీటీ నంబర్ ఒకటి”, or “చెల్లింపు తేదీ రేపు”. Hindi equivalents include “पुरानी पर्चियों में कितना बाकी है”, “पर्ची नंबर एक”, and “भुगतान की तारीख कल”. The current card remains the default scope.
+- Corrections and undo require an explicit confirmation. Undo restores a previous correction by appending another event for the same job and reporting role.
+- The settlement slip has an optional local text preview, explicit WhatsApp handoff, clipboard copy, and the browser’s Print / Save as PDF. The share text excludes the session token and internal batch identifier.
 
 ## Verify
 

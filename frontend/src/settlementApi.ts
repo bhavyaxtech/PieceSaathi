@@ -2,14 +2,18 @@ import type { Lang } from "./i18n";
 
 export type Role = "worker" | "contractor" | "register";
 export type GuideStep = "job" | "handover" | "assessment" | "summary";
-export type Command = Role | "new" | "job" | "handover" | "assessment" | "deduction" | "review" | "payment" | "summary" | "slip" | "cancel" | "select" | "edit_quantity" | "edit_rate";
-export type Batch = { id: string; number: number; created_at: string };
-export type Reply = Record<Lang | "en", string> & { destination?: "slip" | null };
+export type Command = Role | "new" | "job" | "handover" | "assessment" | "deduction" | "review" | "payment" | "summary" | "slip" | "cancel" | "select" | "edit_quantity" | "edit_rate" | "undo" | "reminders" | "voice_help";
+export type Batch = {
+  id: string; number: number; created_at: string; contractor_name: string | null; payment_due: string | null;
+  reminder?: { status: "paid" | "overdue" | "due_today" | "upcoming"; partial: boolean; balance: number } | null;
+};
+export type Reply = Record<Lang | "en", string> & { destination?: "slip" | null; show_cards?: boolean; statement_mode?: "preview" | "share" };
 export type LedgerEvent = {
   id: string; kind: string; role: Role; input_method: string; created_at: string; replaces: string | null;
   data: Record<string, string | number | null>;
 };
 export type Summary = {
+  payment_summary: Record<"completed" | "accepted" | "received" | "deductions" | "net" | "balance" | "excess" | "pending" | "disputed_work" | "disputed_deduction" | "work_difference" | "completed_balance" | "unclassified_value" | "balance_difference" | "piece_difference", number | null>;
   terms: { quantity?: number; rate_paise?: number; description?: string | null; due?: string | null };
   handover: number | null; accepted: number | null; pending: number | null; disputed: number | null;
   deduction_paise: number | null; deduction_status: "open" | "agreed" | "disputed";
@@ -21,6 +25,7 @@ export type Summary = {
 };
 export type SettlementState = {
   batch: Batch | null; batches: Batch[]; lang: Lang; revision: number; reply: Reply;
+  new_job_draft?: { quantity: number | null; rate_paise: number | null; due: string | null };
   guide: GuideStep; example: string | null; heard?: string | null; summary: Summary;
   dialog: { role: Role; ask: string | null; mode: string | null; proposal_id: string | null };
 };
@@ -43,6 +48,8 @@ export class SettlementError extends Error {
 
 async function call(path: string, token?: string, body?: FormData | object) {
   const headers = new Headers();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (timeZone) headers.set("X-Time-Zone", timeZone);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (body && !(body instanceof FormData)) headers.set("Content-Type", "application/json");
   const response = await fetch(`/api/settlement${path}`, {
@@ -69,17 +76,26 @@ export const settlement = {
     json<SettlementState>("/action", token, { revision, command, batch }),
   confirm: (token: string, revision: number, proposal_id: string, answer: "yes" | "no") =>
     json<SettlementState>("/confirm", token, { revision, proposal_id, answer }),
-  turn: (token: string, revision: number, input: Blob | string | null) => {
+  turn: (token: string, revision: number, input: Blob | string | null, guided = false) => {
     const form = new FormData();
     form.set("revision", String(revision));
+    if (guided) form.set("guided", "1");
     if (input instanceof Blob) form.set("audio", input, "utterance");
     else if (input === null) form.set("sample", "1");
     else form.set("text", input);
     return json<SettlementState>("/turn", token, form);
   },
+  reminders: (token: string) => json<(Batch & { reminder: NonNullable<Batch["reminder"]>; accepted_balance: number | null; disputed_deduction: number | null; disputed_work: number | null })[]>("/reminders", token),
+  statementIntent: (token: string, batch: string, audio: Blob, confirming: boolean, revision: number) => {
+    const form = new FormData();
+    form.set("audio", audio, "utterance");
+    return json<{ intent: "preview" | "share" | "approve" | "cancel" | "back" | null }>(`/statement-intent?batch=${encodeURIComponent(batch)}&confirming=${confirming}&revision=${revision}`, token, form);
+  },
+  details: (token: string, revision: number, contractor_name: string, payment_due: string | null) =>
+    json<SettlementState>("/details", token, { revision, contractor_name, payment_due }),
   slip: (token: string, batch?: string) => json<Slip>(batch ? `/slip?batch=${encodeURIComponent(batch)}` : "/slip", token),
   exampleAudio: async (token: string, revision: number) =>
     (await call(`/example-audio?revision=${revision}`, token)).blob(),
-  audio: async (token: string, revision: number, batch?: string) =>
-    (await call(`/audio?revision=${revision}${batch ? `&batch=${encodeURIComponent(batch)}` : ""}`, token)).blob(),
+  audio: async (token: string, revision: number, batch?: string, statementConfirm = false) =>
+    (await call(`/audio?revision=${revision}${batch ? `&batch=${encodeURIComponent(batch)}` : ""}${statementConfirm ? "&statement_confirm=true" : ""}`, token)).blob(),
 };
