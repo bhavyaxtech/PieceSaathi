@@ -86,16 +86,11 @@ export const settlement = {
     return json<SettlementState>("/turn", token, form);
   },
   reminders: (token: string) => json<(Batch & { reminder: NonNullable<Batch["reminder"]>; accepted_balance: number | null; disputed_deduction: number | null; disputed_work: number | null })[]>("/reminders", token),
-  statementIntent: (token: string, batch: string, audio: Blob, confirming: boolean, revision: number) => {
-    const form = new FormData();
-    form.set("audio", audio, "utterance");
-    return json<{ intent: "preview" | "share" | "approve" | "cancel" | "back" | null }>(`/statement-intent?batch=${encodeURIComponent(batch)}&confirming=${confirming}&revision=${revision}`, token, form);
-  },
   details: (token: string, revision: number, contractor_name: string, payment_due: string | null) =>
     json<SettlementState>("/details", token, { revision, contractor_name, payment_due }),
   slip: (token: string, batch?: string) => json<Slip>(batch ? `/slip?batch=${encodeURIComponent(batch)}` : "/slip", token),
   exampleAudio: async (token: string, revision: number) =>
     (await call(`/example-audio?revision=${revision}`, token)).blob(),
-  audio: async (token: string, revision: number, batch?: string, statementConfirm = false) =>
-    (await call(`/audio?revision=${revision}${batch ? `&batch=${encodeURIComponent(batch)}` : ""}${statementConfirm ? "&statement_confirm=true" : ""}`, token)).blob(),
+  audio: async (token: string, revision: number, batch?: string) =>
+    (await call(`/audio?revision=${revision}${batch ? `&batch=${encodeURIComponent(batch)}` : ""}`, token)).blob(),
 };

@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { readToken, settlement, type Slip } from "../settlementApi";
 import { roleSource, say, useSettlementLanguage } from "../settlementCopy";
 import { useSettlementAudio } from "../useSettlementAudio";
-import { useRecorder } from "../useRecorder";
 import { statementPdf } from "../statementPdf";
-import { BundleIcon, MicIcon, StopIcon } from "./Icons";
+import { BundleIcon } from "./Icons";
 import { amount, EventHistory, localDate, RecordTotals } from "./SettlementRecord";
 
 export function SettlementSlip() {
@@ -17,10 +16,6 @@ export function SettlementSlip() {
   const [exporting, setExporting] = useState(false);
   const preview = useRef<HTMLTextAreaElement>(null);
   const entryStarted = useRef(false);
-  const approvalStarted = useRef(false);
-  const [approving, setApproving] = useState(false);
-  const [voiceBusy, setVoiceBusy] = useState(false);
-  const [voiceError, setVoiceError] = useState(false);
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(!token);
   const audio = useSettlementAudio();
@@ -32,14 +27,6 @@ export function SettlementSlip() {
       .catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
   }, [token, batch]);
-  useEffect(() => {
-    if (!slip || entry || !("speechSynthesis" in window)) return;
-    try { if (localStorage.getItem("piecesaathi.voiceGuide") !== "on") return; } catch { return; }
-    const instruction = new SpeechSynthesisUtterance(say(lang, "shareByVoice"));
-    instruction.lang = lang === "te" ? "te-IN" : "hi-IN";
-    window.speechSynthesis.speak(instruction);
-    return () => window.speechSynthesis.cancel();
-  }, [slip, lang, entry]);
   const payment = slip?.summary.payment_summary;
   const check = slip?.summary.count_check;
   const cash = (value: number | null | undefined) => value == null ? say(lang, "unknown") : amount(value);
@@ -82,7 +69,6 @@ export function SettlementSlip() {
     const current = await settlement.slip(token, slip.batch.id);
     if (current.revision === slip.revision) return true;
     setSlip(current);
-    setApproving(false);
     setShareStatus("statementUpdated");
     return false;
   };
@@ -124,74 +110,11 @@ export function SettlementSlip() {
       setShareStatus("unavailable");
     } finally { setExporting(false); }
   };
-  const readStatement = async (confirmShare: boolean) => {
-    if (!token || !slip) return;
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    setPreviewOpen(true);
-    setApproving(false);
-    setVoiceBusy(true);
-    setVoiceError(false);
-    try {
-      if (!await ensureFresh()) return;
-      const completed = await audio.play(() => settlement.audio(token, slip.revision, slip.batch.id, confirmShare), true);
-      if (confirmShare && completed) setApproving(true);
-    } catch { setVoiceError(true); }
-    finally { setVoiceBusy(false); }
-  };
   useEffect(() => {
-    if (!slip || entryStarted.current || (entry !== "share" && entry !== "listen")) return;
+    if (!token || !slip || entryStarted.current || (entry !== "share" && entry !== "listen")) return;
     entryStarted.current = true;
-    void readStatement(entry === "share");
-  }, [slip, entry]);
-  const speakInstruction = (key: "approveShare" | "shareByVoice" | "blocked") => {
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const instruction = new SpeechSynthesisUtterance(say(lang, key));
-    instruction.lang = lang === "te" ? "te-IN" : "hi-IN";
-    window.speechSynthesis.speak(instruction);
-  };
-  const recorder = useRecorder(async clip => {
-    if (!token || !slip || !whatsApp || voiceBusy) return;
-    setVoiceBusy(true);
-    setVoiceError(false);
-    try {
-      const reply = await settlement.statementIntent(token, slip.batch.id, clip, approving, slip.revision);
-      if (reply.intent === "back") {
-        window.location.assign("/");
-      } else if (reply.intent === "approve" && approving) {
-        setApproving(false);
-        await exportStatement("whatsapp");
-      } else if (reply.intent === "cancel") {
-        setApproving(false);
-      } else if (reply.intent === "preview" || reply.intent === "share") {
-        await readStatement(reply.intent === "share");
-      } else {
-        setVoiceError(true);
-        speakInstruction(approving ? "approveShare" : "shareByVoice");
-      }
-    } catch (err) {
-      setApproving(false);
-      if ((err as { status?: number }).status === 409) {
-        try { await ensureFresh(); } catch { setVoiceError(true); }
-      } else {
-        setVoiceError(true);
-        speakInstruction("blocked");
-      }
-    } finally {
-      setVoiceBusy(false);
-    }
-  });
-  useEffect(() => {
-    if (!approving) { approvalStarted.current = false; return; }
-    if (approvalStarted.current || voiceBusy || audio.pending || audio.speaking || recorder.issue ||
-        recorder.phase !== "idle" || document.hidden) return;
-    const timer = window.setTimeout(() => {
-      approvalStarted.current = true;
-      void recorder.start({ autoStop: true, onSilence: () => setVoiceError(true) });
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [approving, voiceBusy, audio.pending, audio.speaking, recorder.issue, recorder.phase, recorder.start]);
-
+    void audio.play(() => settlement.audio(token, slip.revision, slip.batch.id));
+  }, [token, slip, entry, audio.play]);
   return <div className="ps-shell ps-slip" lang={lang} translate="no">
     <header className="ps-top ps-no-print"><a className="ps-brand" href="/" lang="en"><span className="ps-brand-icon"><BundleIcon size={24} /></span>PieceSaathi</a>
       <a className="ps-demo-link" href="/">{say(lang, "back")}</a></header>
@@ -204,19 +127,20 @@ export function SettlementSlip() {
           <div className="ps-actions ps-no-print">
             <button type="button" className="ps-action" disabled={audio.speaking}
               onClick={() => {
-                if ("speechSynthesis" in window) window.speechSynthesis.cancel();
                 if (token) void audio.play(() => settlement.audio(token, slip.revision, slip.batch.id));
               }}>
               {say(lang, audio.speaking ? "speaking" : "replay")}</button>
             <button type="button" className="ps-action ps-primary" onClick={() => { void document.fonts.ready.then(() => window.print(), () => window.print()); }}>
               {say(lang, "print")}</button></div></section>
         {audio.error && <p className="ps-caution ps-no-print" role="alert">{say(lang, "audioError")}</p>}
-        {entry === "share" && audio.error && !approving && <button type="button" className="ps-action ps-no-print"
-          disabled={voiceBusy} onClick={() => void readStatement(true)}>{say(lang, "approveShare")}</button>}
         <RecordTotals summary={slip.summary} lang={lang} />
         <details className="ps-no-print">
           <summary>{say(lang, "summary")}</summary>
           <p>{slip.readback[lang]}</p>
+        </details>
+        <details className="ps-no-print" lang="en">
+          <summary>English readback</summary>
+          <p>{slip.readback.en}</p>
         </details>
         {shareStatus && <p className="ps-caution ps-no-print" role="status">{say(lang, shareStatus)}</p>}
         {statement && <details className="ps-paper ps-no-print" open={previewOpen}
@@ -238,20 +162,6 @@ export function SettlementSlip() {
               onClick={() => void exportStatement("copy")}>{say(lang, copied ? "statementCopied" : "copyStatement")}</button>
           </div>
         </details>}
-        <div className="ps-actions ps-no-print">
-          {approving && <p role="status">{say(lang, "approveShare")}</p>}
-          <button type="button" className="ps-action" disabled={voiceBusy || audio.pending || audio.speaking || recorder.issue === "insecure" || recorder.issue === "unsupported"}
-            onClick={() => {
-              if (recorder.phase !== "idle") { recorder.stop(); return; }
-              audio.stop();
-              if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-              void recorder.start();
-            }}>
-            {recorder.phase === "idle" ? <MicIcon size={18} /> : <StopIcon size={18} />}
-            {say(lang, voiceBusy ? "processing" : recorder.phase === "recording" ? "recording" : approving ? "approveShare" : "shareByVoice")}
-          </button>
-          {(voiceError || recorder.issue) && <p role="status">{say(lang, recorder.issue ? "blocked" : approving ? "approveShare" : "shareByVoice")}</p>}
-        </div>
         <EventHistory events={slip.summary.events} lang={lang} />
         <p className="ps-slip-note">{say(lang, "slipNote")}</p>
       </>}

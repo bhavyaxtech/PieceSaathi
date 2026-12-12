@@ -339,7 +339,10 @@ def test_settlement_real_bundled_engines(monkeypatch, tmp_path, lang):
     desk.say(p["remaining"], real=True)
     desk.say(p["yes"], real=True)
     result = desk.say(p["summary"], real=True)
+    assert "₹300" in result["reply"]["en"] and "₹276" in result["reply"]["en"], (result["heard"], result["reply"]["en"])
+    result = desk.say("हिसाब सुनाएँ" if lang == "hi" else "లెక్క వివరించండి", real=True)
     assert result["summary"]["pending_paise"] == 2400 and "₹24" in result["reply"]["en"], (result["heard"], result["reply"]["en"])
+    assert "Handed over minus accepted: 2 pieces." in result["reply"]["en"]
     desk.action("deduction")
     result = desk.say("चालीस रुपये कटौती" if lang == "hi" else "నలభై రూపాయలు కోత", real=True)
     assert result["dialog"]["proposal_id"] and "₹40" in result["reply"]["en"], (result["heard"], result["reply"]["en"])
@@ -762,3 +765,32 @@ def test_statement_sharing_is_card_scoped_and_read_only(monkeypatch, tmp_path, l
         params={"batch": first, "revision": preview["revision"], "confirming": True},
         files={"audio": ("voice.wav", b"RIFF", "audio/wav")})
     assert stale.status_code == 409
+
+
+@pytest.mark.parametrize("lang, commands", [
+    ("te", [("చీటీ వినిపించండి", "preview"), ("చిట్టీ వినిపించండి", "preview"),
+            ("వాట్సాప్ తెరవండి", "share"), ("వాట్సప్ తెరవండి", "share"), ("లెక్క పంపండి", "share")]),
+    ("hi", [("पर्ची सुनाइए", "preview"), ("व्हाट्सएप खोलिए", "share")]),
+])
+@pytest.mark.skipif(find_spec("vosk") is None or shutil.which("ffmpeg") is None, reason="requires Docker voice engines")
+def test_slip_voice_commands_with_bundled_audio(monkeypatch, tmp_path, lang, commands):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+    desk = Desk(client, lang)
+    desk.say(phrases[lang]["job"])
+    saved = desk.say(phrases[lang]["yes"])
+    params = {"batch": saved["batch"]["id"], "revision": saved["revision"]}
+
+    def recognize(text, *, confirming=False):
+        audio = tts.render_private(text, lang=lang, example=True)
+        assert audio.startswith(b"RIFF")
+        response = client.post("/api/settlement/statement-intent", headers=desk.auth,
+            params={**params, "confirming": confirming}, files={"audio": ("voice.wav", audio, "audio/wav")})
+        return ok(response)["intent"]
+
+    for text, intent in commands:
+        assert recognize(text) == intent, text
+    assert recognize(phrases[lang]["yes"], confirming=True) == "approve"
+    assert recognize(phrases[lang]["no"], confirming=True) == "cancel"
+    assert recognize(commands[-1][0], confirming=True) is None
+    assert ok(client.get("/api/settlement/state", headers=desk.auth))["revision"] == saved["revision"]

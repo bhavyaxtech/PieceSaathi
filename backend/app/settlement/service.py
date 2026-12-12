@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from ..ledger.store import connection, timestamp, transaction
 from ..voice import stt, tts
 from . import dialog, store
-from .language import TERMS, extract, is_piece_count, normalize, payment_date
+from .language import STATEMENT_COMMANDS, TERMS, extract, is_piece_count, normalize, payment_date
 from ..nlu.numbers import numbers_in
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -206,17 +206,16 @@ def statement_intent(token, batch, clip, confirming=False, revision=None):
     if revision is not None and revision != card["revision"]:
         raise HTTPException(409, "Reload the statement before sharing")
     lang = card["lang"]
-    grammar = "SETTLEMENT_CONFIRM" if confirming else "SETTLEMENT"
-    words = " ".join(normalize(stt.transcribe(clip, grammar, lang=lang), lang))
     if confirming:
+        words = stt.transcribe(clip, "SETTLEMENT_CONFIRM", lang=lang)
         decision = dialog.agreement(words, lang)
         return "approve" if decision is True else "cancel" if decision is False else None
-    return next((command for command, phrases in {
-        "preview": {"पर्ची सुनाओ", "पर्ची सुनाइए", "చీటీ వినిపించు", "చీటీ వినిపించండి"},
-        "share": {"व्हाट्सएप खोलो", "व्हाट्सएप खोलिए", "వాట్సాప్ తెరువు", "వాట్సాప్ తెరవండి"},
-        "back": {"पीछे जाना", "पीछे", "వెనక్కి వెళ్ళాలి", "వెనక్కి వెళ్లాలి", "వెనక్కి"},
-        "cancel": {"नहीं", "रद्द", "వద్దు", "రద్దు", "కాదు"},
-    }.items() if words in phrases), _statement_command(words))
+    commands = STATEMENT_COMMANDS[lang]
+    for grammar in ("SETTLEMENT_STATEMENT", "SETTLEMENT"):
+        words = " ".join(normalize(stt.transcribe(clip, grammar, lang=lang), lang))
+        if command := next((key for key, phrases in commands.items() if words in phrases), None):
+            return command
+    return _statement_command(words)
 
 
 def _statement_command(text):
@@ -227,6 +226,8 @@ def _statement_command(text):
     listen = words & {"వినిపించు", "వినిపించండి", "सुनाओ", "सुनाइए"}
     question = words & {"ఎంత", "ఎన్ని", "ఎందుకు", "कितना", "कितने", "कितनी", "क्यों", "why"}
     if document and not question:
+        if share and listen:
+            return None
         if share:
             return "share"
         if listen and words & {"నా", "చీటీ", "मेरी", "मेरा", "पर्ची"}:

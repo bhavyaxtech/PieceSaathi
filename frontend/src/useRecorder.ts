@@ -56,11 +56,15 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
     if (rec && rec.state !== "inactive") rec.stop();
   }, []);
 
-  const start = useCallback(async (options?: { autoStop?: boolean; onSilence?: () => void }) => {
-    if (opening.current || (recorder.current && recorder.current.state !== "inactive")) return;
+  const start = useCallback(async (options?: { autoStop?: boolean; onSilence?: () => void; onError?: () => void }) => {
+    if (opening.current || recorder.current) return;
+    const reportIssue = (issue: MicIssue) => {
+      setIssue(issue);
+      options?.onError?.();
+    };
     const support = micSupportIssue();
     if (support) {
-      setIssue(support);
+      reportIssue(support);
       return;
     }
     opening.current = true;
@@ -72,7 +76,7 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
       media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (err) {
       const name = (err as DOMException)?.name;
-      setIssue(name === "NotAllowedError" || name === "SecurityError" ? "denied" : name === "NotFoundError" ? "no-device" : "error");
+      reportIssue(name === "NotAllowedError" || name === "SecurityError" ? "denied" : name === "NotFoundError" ? "no-device" : "error");
       opening.current = false;
       setPhase("idle");
       return;
@@ -82,6 +86,7 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
     if (stopRequested.current) {
       teardown();
       setPhase("idle");
+      if (!discard.current) options?.onSilence?.();
       return;
     }
     setIssue(null);
@@ -91,7 +96,7 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
       rec = new MediaRecorder(media, mimeType ? { mimeType } : undefined);
     } catch {
       teardown();
-      setIssue("error");
+      reportIssue("error");
       setPhase("idle");
       return;
     }
@@ -99,13 +104,27 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
     rec.ondataavailable = (e) => {
       if (e.data.size) chunks.push(e.data);
     };
-    rec.onstop = () => {
+    const finish = () => {
+      rec.ondataavailable = null;
+      rec.onstop = null;
+      rec.onerror = null;
       teardown();
       recorder.current = null;
       setPhase("idle");
       setElapsed(0);
+    };
+    const fail = () => {
+      finish();
+      reportIssue("error");
+    };
+    rec.onerror = fail;
+    rec.onstop = () => {
+      finish();
+      if (discard.current) return;
       const blob = new Blob(chunks, { type: rec.mimeType || mimeType || "audio/webm" });
-      if (blob.size && !discard.current) onBlobRef.current(blob);
+      if (blob.size) onBlobRef.current(blob);
+      else if (options?.onSilence) options.onSilence();
+      else reportIssue("error");
     };
     recorder.current = rec;
 
@@ -144,11 +163,15 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
       } else if (ms > MAX_MS) stop();
       else raf.current = requestAnimationFrame(tick);
     };
-    raf.current = requestAnimationFrame(tick);
-
     startedAt.current = performance.now();
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      fail();
+      return;
+    }
     setPhase("recording");
+    raf.current = requestAnimationFrame(tick);
   }, [cancel, stop, teardown]);
 
   useEffect(

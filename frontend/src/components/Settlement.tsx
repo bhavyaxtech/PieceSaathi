@@ -28,6 +28,7 @@ export function Settlement() {
   const [busy, setBusy] = useState(false);
   const [playingExample, setPlayingExample] = useState(false);
   const [error, setError] = useState<"unavailable" | "changed" | null>(null);
+  const [emptyRecording, setEmptyRecording] = useState(false);
   const [fallback, setFallback] = useState("");
   const [reminders, setReminders] = useState<Awaited<ReturnType<typeof settlement.reminders>>>([]);
   const [showCards, setShowCards] = useState(false);
@@ -96,6 +97,7 @@ export function Settlement() {
     audio.stop();
     setBusy(true);
     setError(null);
+    setEmptyRecording(false);
     try {
       const next = await work(token, revision);
       setState(previous => previous && previous.revision > next.revision ? previous : next);
@@ -164,11 +166,19 @@ export function Settlement() {
   const startListening = () => {
     if (!state || inFlight.current || audioActive || instruction.current || recordingRevision.current != null) return;
     recordingRevision.current = state.revision;
-    if (instruction.current) window.speechSynthesis.cancel();
-    void recorder.start(guided ? { autoStop: true, onSilence: () => {
-      recordingRevision.current = null;
-      setArmed(false);
-    } } : undefined);
+    setEmptyRecording(false);
+    void recorder.start({
+      autoStop: guided,
+      onError: () => {
+        recordingRevision.current = null;
+        setArmed(false);
+      },
+      onSilence: () => {
+        recordingRevision.current = null;
+        setArmed(false);
+        setEmptyRecording(true);
+      },
+    });
   };
   const mic = () => {
     if (recorder.phase !== "idle") { recorder.stop(); return; }
@@ -199,11 +209,8 @@ export function Settlement() {
     return () => document.removeEventListener("visibilitychange", stopHidden);
   }, [guided, recorder.cancel]);
   useEffect(() => {
-    if (recorder.issue || audio.error || error) {
-      setArmed(false);
-      if (recorder.phase === "idle") recordingRevision.current = null;
-    }
-  }, [recorder.issue, recorder.phase, audio.error, error]);
+    if (recorder.issue || audio.error || error) setArmed(false);
+  }, [recorder.issue, audio.error, error]);
   useEffect(() => {
     if (!guided || !armed || !state || locked || audioActive || recorder.issue || audio.error || error) return;
     const timer = window.setTimeout(() => {
@@ -246,7 +253,9 @@ export function Settlement() {
   }, [notifications, reminders, lang]);
 
   const readback = state && <div className="ps-readback" aria-live="polite"><p>{state.reply[lang]}</p>
-    <button type="button" onClick={replay} disabled={locked}>{l("replay")}</button></div>;
+    <button type="button" onClick={replay} disabled={locked}>{l("replay")}</button>
+    <details className="ps-fallback" lang="en"><summary>English readback</summary><p>{state.reply.en}</p></details>
+  </div>;
 
   return <div className="ps-shell" lang={lang} translate="no">
     <header className="ps-top ps-work-top"><a className="ps-brand" href="/" lang="en"><span className="ps-brand-icon"><BundleIcon size={24} /></span>PieceSaathi</a>
@@ -317,6 +326,7 @@ export function Settlement() {
           </div>}
           {!draft && state.revision > 0 && readback}
           {recorder.issue && <p className="ps-voice-note" role="status">{l("blocked")}</p>}
+          {emptyRecording && <p className="ps-voice-note" role="status">{l("emptyRecording")}</p>}
           {audio.error && <p className="ps-voice-note" role="status">{l("audioError")}</p>}
           {state.dialog.proposal_id && <div className="ps-confirm" role="group" aria-label={l("answer")}>
             {(["yes", "no"] as const).map(answer => <button type="button" key={answer} disabled={locked} onClick={() => void send((key, revision) =>

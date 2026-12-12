@@ -96,7 +96,7 @@ def transcribe(audio_bytes: bytes, grammar_state: str, *, lang: Lang = "hi") -> 
                 segments.append(json.loads(recognizer.Result())["text"])
         segments.append(json.loads(recognizer.FinalResult())["text"])
         return " ".join(word for word in " ".join(segments).split()
-                        if word != "[unk]" or grammar_state == "SETTLEMENT_CONFIRM")
+                        if word != "[unk]" or grammar_state in {"SETTLEMENT_CONFIRM", "SETTLEMENT_STATEMENT"})
     except subprocess.SubprocessError:
         logger.info("FFmpeg could not decode the uploaded audio")
     except Exception:

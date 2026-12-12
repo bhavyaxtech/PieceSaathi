@@ -146,14 +146,6 @@ def guided_count(role, summary):
     if role == "worker":
         if not summary["terms"]:
             return "job", "quantity"
-            if payment["piece_difference"]:
-                pieces = payment["piece_difference"]
-                spoken_count = qty(abs(pieces))
-                if pieces < 0:
-                    spoken_count = {"en": "minus ", "hi": "ऋण ", "te": "మైనస్ "}[lang] + spoken_count
-                parts.append(phrase("piece_difference", lang, count=spoken_count))
-            if payment["balance_difference"] is not None and payment["balance_difference"] != payment["work_difference"]:
-                parts.append(f'{phrase("balance_difference", lang)}: {cash(payment["balance_difference"])}.')
         if summary["handover"] is None:
             return "handover", "delivered"
     elif summary["handover"] is not None and summary["accepted"] is None:
@@ -284,6 +276,13 @@ def summary_reply(summary, destination=None):
                               ("excess", "accepted_excess")):
                 if payment[key] is not None and (key not in {"excess", "deductions"} or payment[key]):
                     parts.append(f'{phrase(copy, lang)}: {cash(payment[key])}.')
+            if pieces := payment["piece_difference"]:
+                spoken_count = qty(abs(pieces))
+                if pieces < 0:
+                    spoken_count = {"en": "minus ", "hi": "ऋण ", "te": "మైనస్ "}[lang] + spoken_count
+                parts.append(phrase("piece_difference", lang, count=spoken_count))
+            if payment["balance_difference"] is not None and payment["balance_difference"] != payment["work_difference"]:
+                parts.append(f'{phrase("balance_difference", lang)}: {cash(payment["balance_difference"])}.')
         if summary["handover"] is None:
             parts.append(phrase("missing_work", lang))
         else:
@@ -446,7 +445,7 @@ def _proposal(draft, summary, method):
                 previous = old.get(key)
                 if previous is not None and previous != value:
                     previous = field_text(field, previous // 100 if key in keys else previous, lang)
-                    display = phrase("amend", lang, old=previous, new=display)
+                    display = phrase("amend", lang, old=previous, new=display).rstrip(".।")
                 facts.append(f"{label(field, lang)}: {display}")
         if draft["mode"] == "job":
             total = draft["fields"]["quantity"] * draft["fields"]["rate"] * 100

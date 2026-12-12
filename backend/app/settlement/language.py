@@ -40,6 +40,21 @@ SPOKEN_LABELS = {
     "te": {"కొత్త పని": "new", "కొత్త": "new", "కొత్త చీటీ": "new", "చీటీ పంచుకోండి": "slip", "లెక్క వివరించండి": "summary", "లెక్కల చీటీ": "slip", "కాంట్రాక్టర్ చెప్తున్నారు": "contractor",
            "రిజిస్టర్ చూసి చెప్తున్నాను": "register", "కాంట్రాక్టర్ పుస్తకం చూసి చెప్తున్నాను": "register", "పనివారి లెక్క": "worker"},
 }
+STATEMENT_COMMANDS = {
+    "hi": {
+        "preview": {"पर्ची सुनाओ", "पर्ची सुनाइए"},
+        "share": {"व्हाट्सएप खोलो", "व्हाट्सएप खोलिए", "व्हाट्सऐप खोलो", "व्हाट्सऐप खोलिए", "मेरा हिसाब भेजिए"},
+        "back": {"पीछे जाना", "पीछे"},
+        "cancel": {"नहीं", "रद्द"},
+    },
+    "te": {
+        "preview": {f"{slip} {read}" for slip in ("చీటీ", "చిట్టీ", "చిట్టి") for read in ("వినిపించండి", "వినిపించు")},
+        "share": {f"{app} {open_app}" for app in ("వాట్సాప్", "వాట్సప్", "వాట్స్ యాప్") for open_app in ("తెరవండి", "తెరువు")}
+                 | {"లెక్క పంపండి", "నా పని లెక్క పంపించు"},
+        "back": {"వెనక్కి వెళ్ళాలి", "వెనక్కి వెళ్లాలి", "వెనక్కి"},
+        "cancel": {"వద్దు", "రద్దు", "కాదు"},
+    },
+}
 MONTHS = {
     "hi": "जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर".split(),
     "te": "జనవరి ఫిబ్రవరి మార్చి ఏప్రిల్ మే జూన్ జూలై ఆగస్టు సెప్టెంబర్ అక్టోబర్ నవంబర్ డిసెంబర్".split(),
@@ -64,6 +79,8 @@ def vocabulary(lang):
 
 def step_vocabulary(lang, state):
     terms = TERMS[lang]
+    if state == "SETTLEMENT_STATEMENT":
+        return {word for phrases in STATEMENT_COMMANDS[lang].values() for phrase in phrases for word in phrase.split()}
     if state == "SETTLEMENT_CONFIRM":
         groups = ("yes", "none", "fix", "cancel")
         return {word for key in groups for word in terms[key].split()}
