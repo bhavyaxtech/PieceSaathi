@@ -2,6 +2,32 @@ import { useEffect, useState } from "react";
 import type { Batch, Contractor, Lang, Summary } from "./settlementApi";
 
 export const copies = {
+  upcomingWork: ["Upcoming Work", "आने वाला काम", "రాబోయే పని"],
+  pendingPayments: ["Pending Payments", "बाकी भुगतान", "చెల్లింపు బాకీలు"],
+  noUpcomingWork: ["No upcoming assignment deadlines.", "आने वाली कोई काम की समय सीमा नहीं है।", "రాబోయే పని గడువులు లేవు."],
+  noPendingPayments: ["No outstanding payments recorded.", "कोई बकाया भुगतान दर्ज नहीं है।", "బాకీ చెల్లింపులు నమోదు కాలేదు."],
+  workDeadline: ["Work due", "काम देने की तारीख", "పని గడువు"],
+  piecesToHandOver: ["Pieces still to hand over", "सौंपने बाकी पीस", "ఇంకా అప్పగించాల్సిన పీసులు"],
+  paymentDateMissing: ["No payment due date recorded", "भुगतान की तारीख दर्ज नहीं है", "చెల్లింపు తేదీ నమోదు కాలేదు"],
+  unconfirmedPaymentBasis: ["Worker’s record. Acceptance unconfirmed.", "कामगार का हिसाब। मंज़ूरी की पुष्टि बाकी है।", "పనివారి లెక్క. అంగీకారం నిర్ధారించలేదు."],
+  previewReminder: ["Preview WhatsApp reminder", "WhatsApp याद का संदेश देखें", "WhatsApp గుర్తు సందేశం చూడండి"],
+  reminderPreview: ["Payment reminder preview", "भुगतान याद का संदेश", "చెల్లింపు గుర్తు సందేశం"],
+  confirmReminderShare: ["Confirm and open WhatsApp", "पुष्टि करें और WhatsApp खोलें", "నిర్ధారించి WhatsApp తెరవండి"],
+  reminderUpdated: ["The payment record changed. Review the updated reminder before opening WhatsApp.", "भुगतान का हिसाब बदला है। WhatsApp खोलने से पहले नया संदेश देखें।", "చెల్లింపు లెక్క మారింది. WhatsApp తెరవడానికి ముందు కొత్త సందేశాన్ని చూడండి."],
+
+  earningsDashboard: ["Earnings", "कमाई", "సంపాదన"],
+  earningsToday: ["Today", "आज", "ఈరోజు"],
+  earningsWeek: ["This Week", "इस हफ्ते", "ఈ వారం"],
+  earningsMonth: ["This Month", "इस महीने", "ఈ నెల"],
+  earningsAll: ["All Time", "अब तक", "ఇప్పటివరకు"],
+  earningsPending: ["Pending work value", "बाकी काम की कीमत", "పెండింగ్ పని విలువ"],
+  earningsContractors: ["Active contractors", "सक्रिय ठेकेदार", "యాక్టివ్ కాంట్రాక్టర్లు"],
+  earningsListen: ["Hear summary", "सारांश सुनें", "సారాంశం వినండి"],
+  earningsBasis: ["Balances are current for work accepted in this period.", "बकाया इस अवधि में मंज़ूर किए गए काम का वर्तमान हिसाब है।", "బాకీ ఈ సమయంలో అంగీకరించిన పనికి ఇప్పటి లెక్క."],
+
+  clearSearch: ["Show all cards", "सभी पर्चियाँ दिखाएँ", "అన్ని చీటీలు చూపించు"],
+  noSearchCards: ["No matching job cards.", "मेल खाने वाली कोई पर्ची नहीं मिली।", "సరిపోలే పని చీటీలు లేవు."],
+
   spellName: ["Spell name", "नाम की स्पेलिंग", "పేరు స్పెల్లింగ్"],
   repeatName: ["Say name again", "नाम फिर बोलें", "పేరు మళ్లీ చెప్పండి"],
   recognisedName: ["Recognised name", "सुना गया नाम", "విన్న పేరు"],

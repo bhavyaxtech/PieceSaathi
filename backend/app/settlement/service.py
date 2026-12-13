@@ -8,18 +8,22 @@ from fastapi import HTTPException
 
 from ..ledger.store import connection, timestamp, transaction
 from ..voice import name_spelling, stt, tts
-from . import contractor_flow, contractors, dialog, store, workflow
-from .domain import MAX_RUPEES
+from . import contractor_flow, contractors, dialog, earnings, reminders as schedule, search, store, workflow
+from .domain import MAX_RUPEES, reconcile
 from .language import STATEMENT_COMMANDS, TERMS, extract, is_piece_count, money, normalize, number, payment_date
 from ..nlu.numbers import numbers_in
 
 IST = timezone(timedelta(hours=5, minutes=30))
-def local_today(timezone_name=None):
+def _local_now(timezone_name=None):
     try:
         zone = ZoneInfo(timezone_name) if timezone_name else IST
     except (ZoneInfoNotFoundError, ValueError):
         zone = IST
-    return datetime.now(zone).date()
+    return datetime.now(zone)
+
+
+def local_today(timezone_name=None):
+    return _local_now(timezone_name).date()
 
 
 GUIDED_MODES = {"job", "handover", "assessment"}
@@ -466,6 +470,27 @@ def reminders(token, timezone_name=None):
         return sorted(result, key=lambda item: item["payment_due"])
 
 
+def _reminder_dashboard(db, row, cards, today):
+    return schedule.dashboard(cards, store.session_events(db, row["id"]), today)
+
+
+def reminder_dashboard(token, timezone_name=None):
+    with open_session(token) as (db, row):
+        cards = store.view(db, row, include_contractors=False)["batches"]
+        return _reminder_dashboard(db, row, cards, local_today(timezone_name))
+
+
+def payment_reminder_message(token, batch, timezone_name=None):
+    with open_session(token) as (db, row):
+        value = store.view(db, row, batch, include_contractors=False)
+        if value["batch"] is None:
+            raise HTTPException(404, "Job card not found")
+        data = _reminder_dashboard(db, row, [value["batch"]], local_today(timezone_name))
+        if not data["payments"] or not value["batch"]["contractor_name"]:
+            raise HTTPException(409, "A contractor and an outstanding balance are required")
+        return {"text": schedule.message(data["payments"][0], value["lang"])}
+
+
 def statement_intent(token, batch, clip, confirming=False, revision=None):
     card = slip(token, batch)
     if revision is not None and revision != card["revision"]:
@@ -593,6 +618,44 @@ def _record_question(db, row, value, text, today=None):
         return dialog.ranking_reply(totals, len(records) - sum(bool(batch["contractor_name"]) for batch, _ in known))
     return {**dialog.aggregate_reply(sum(balance for _, balance in known), len(known), len(records) - len(known)),
             "question_scope": "saved"}
+
+
+def _earnings_totals(db, row, period, timezone_name):
+    cards = db.execute("SELECT id, contractor_id FROM settlement_batches WHERE session_id=?", (row["id"],)).fetchall()
+    return earnings.summarize(store.session_events(db, row["id"]), cards, period, _local_now(timezone_name))
+
+
+def earnings_dashboard(token, period, timezone_name=None):
+    with open_session(token) as (db, row):
+        return _earnings_totals(db, row, period, timezone_name)
+
+
+def _search_records(db, row, value, text, timezone_name):
+    intent = search.intent(text, value["lang"])
+    if intent is None:
+        return False
+    draft = value["dialog"]
+    if intent[0] == "pending" and not draft.get("mode"):
+        named = contractors.request(text)
+        if named and named[0] == "balance":
+            return False
+    active = row["active_batch"]
+    if intent[0] == "latest":
+        if draft.get("mode") and not (draft.get("paused") and value["batch"]):
+            reply = dialog.strings(lambda lang: search.phrase("draft_open", lang))
+        elif value["batches"]:
+            card = value["batches"][0]
+            active, draft = card["id"], {"role": "worker"}
+            reply = dialog.strings(lambda lang: search.phrase("opened", lang, card=card["number"]),
+                                   show_cards=True, search_cards=None)
+        else:
+            reply = dialog.strings(lambda lang: search.phrase("empty", lang))
+    else:
+        events = store.session_events(db, row["id"])
+        records = [(card, reconcile(events[card["id"]])) for card in value["batches"]]
+        reply = search.results(records, intent, _local_now(timezone_name))
+    store.set_state(db, row, draft, reply, active)
+    return True
 
 
 def example_audio(token, revision):
@@ -783,8 +846,10 @@ def _contractor_turn(db, row, value, text, today, method, allow_agreement):
     if intent == "all":
         store.set_state(db, row, draft, contractor_flow.all_reply(profiles), row["active_batch"])
     else:
-        matches = contractors.candidates(profiles, name)
-        if len(matches) == 1:
+        matches = contractors.candidates(profiles, name, fuzzy=False) or contractors.candidates(profiles, name)
+        if not name:
+            matches = profiles
+        if name and len(matches) == 1:
             _contractor_target(db, row, value, matches[0], intent, amount, lang, today, method)
         else:
             pending = {"mode": "contractor_find", "role": "worker", "ask": "contractor_choice",
@@ -844,6 +909,10 @@ def turn(token, revision, *, audio=None, sample=False, text=None, timezone_name=
                         text = free or text
         elif draft.get("ask") in {"contractor_name", "contractor_identifier", "contractor_choice"}:
             text = stt.transcribe(audio, grammar, lang=lang)
+            if draft.get("contractor_options") and not contractor_flow.select_profile(draft, value["contractors"], text, lang):
+                choice = stt.transcribe(audio, "SETTLEMENT_NUMBER", lang=lang)
+                if is_piece_count(choice, lang):
+                    text = choice
             if not text:
                 control = stt.transcribe(audio, "SETTLEMENT", lang=lang)
                 control_words = set((TERMS[lang]["skip"] + " " + TERMS[lang]["cancel"]).split())
@@ -853,7 +922,8 @@ def turn(token, revision, *, audio=None, sample=False, text=None, timezone_name=
             text = stt.transcribe(audio, "SETTLEMENT_CONFIRM" if draft["ask"] == "review" else "SETTLEMENT_DESCRIPTION", lang=lang)
         elif lang == "en":
             free = stt.transcribe(audio, "SETTLEMENT_DESCRIPTION", lang=lang)
-            named_or_question = contractors.request(free) or _question_intent(free, lang, None) or _statement_command(free)
+            named_or_question = (contractors.request(free) or schedule.intent(free, lang) or earnings.intent(free, lang) or search.intent(free, lang)
+                                 or _question_intent(free, lang, None) or _statement_command(free))
             workflow_control = draft.get("lifecycle") and (
                 _workflow_control(free, lang) or _voice_navigation(free, lang)
                 or " ".join(normalize(free, lang)) in WORKFLOW_UNKNOWN
@@ -868,14 +938,16 @@ def turn(token, revision, *, audio=None, sample=False, text=None, timezone_name=
             workflow_control = draft.get("lifecycle") and (
                 _workflow_control(general, lang) or " ".join(normalize(general, lang)) in WORKFLOW_UNKNOWN
             )
-            interrupt = (_question_intent(general, lang, prior_scope) or dialog.is_replacement(general, lang)
+            interrupt = (schedule.intent(general, lang) or earnings.intent(general, lang) or search.intent(general, lang) or _question_intent(general, lang, prior_scope) or dialog.is_replacement(general, lang)
                          or control or workflow_control or (guided and _voice_navigation(general, lang)))
             text = general if interrupt or grammar == "SETTLEMENT" else stt.transcribe(audio, grammar, lang=lang)
             if value["contractors"] and not sample and (
                 not draft.get("mode") and grammar == "SETTLEMENT" or draft.get("ask") == "payment"
             ):
                 free = stt.transcribe(audio, "SETTLEMENT_DESCRIPTION", lang=lang)
-                if contractors.request(free):
+                general_search = search.intent(text, lang)
+                if contractors.request(free) or schedule.intent(free, lang) or earnings.intent(free, lang) or (search.intent(free, lang) and
+                    not (general_search and general_search[0] == "owed")):
                     text = free
         if name_recognition is None and draft.get("lifecycle") and (not text or "[unk]" in text):
             free = stt.transcribe(audio, "SETTLEMENT_DESCRIPTION", lang=lang)
@@ -892,6 +964,19 @@ def turn(token, revision, *, audio=None, sample=False, text=None, timezone_name=
         _check(row, revision)
         if name_input := _contractor_name_input(value, text or "", method, name_recognition):
             _apply(db, row, value, *name_input, [])
+            return {**_present(store.view(db, store.session(db, token))), "heard": text}
+        if not draft.get("proposal_id") and not draft.get("contractor_stage") and (query := schedule.intent(text or "", lang)):
+            data = _reminder_dashboard(db, row, value["batches"], today)
+            reply = schedule.readback(data, query, today)
+            _apply(db, row, value, draft, reply, [])
+            return {**_present(store.view(db, store.session(db, token))), "heard": text}
+        if not draft.get("proposal_id") and not draft.get("contractor_stage") and (period := earnings.intent(text or "", lang)):
+            reply = earnings.readback(_earnings_totals(db, row, period, timezone_name))
+            _apply(db, row, value, draft, reply, [])
+            return {**_present(store.view(db, store.session(db, token))), "heard": text}
+        if (not draft.get("proposal_id") and not draft.get("contractor_stage")
+                and draft.get("mode") not in {"contractor_find", "contractor_payment"}
+                and _search_records(db, row, value, text or "", timezone_name)):
             return {**_present(store.view(db, store.session(db, token))), "heard": text}
         if _workflow_voice(db, row, value, text or "", method, allow_agreement, lifecycle) or _contractor_turn(
             db, row, value, text or "", today, method, allow_agreement
@@ -980,7 +1065,12 @@ def action(token, revision, command, batch=None, timezone_name=None):
     with open_session(token) as (db, row):
         _check(row, revision)
         value = store.view(db, row)
-        if command in {"spell_contractor", "repeat_contractor"}:
+        if command == "earnings":
+            if batch not in {"today", "week", "month", "all"}:
+                raise HTTPException(422, "Choose an earnings period")
+            reply = earnings.readback(_earnings_totals(db, row, batch, timezone_name))
+            _apply(db, row, value, value["dialog"], reply, [])
+        elif command in {"spell_contractor", "repeat_contractor"}:
             current = value["dialog"]
             if current.get("paused") or (current.get("ask") not in NAME_FIELDS and current.get("contractor_stage") != "confirm"):
                 raise HTTPException(409, "Open the contractor name prompt first")

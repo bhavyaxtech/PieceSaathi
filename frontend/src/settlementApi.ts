@@ -6,18 +6,27 @@ export type Role = "worker" | "contractor" | "register";
 export type GuideStep = "job" | "handover" | "assessment" | "summary";
 export type WorkflowStep = "contractor" | "job" | "handover" | "assessment" | "deduction" | "payment" | "summary" | "slip";
 export type WorkStatus = "assigned" | "in_progress" | "handed_over" | "awaiting_acceptance" | "payment_pending" | "settled";
-export type Command = "spell_contractor" | "repeat_contractor" | "workflow_new" | "workflow_open" | "workflow_next" | "workflow_step" | "workflow_pause" | "workflow_back" | Role | "new" | "new_work" | "open_contractor" | "job" | "handover" | "assessment" | "deduction" | "review" | "payment" | "summary" | "slip" | "cancel" | "select" | "edit_quantity" | "edit_rate" | "edit_contractor_name" | "undo" | "reminders" | "voice_help";
+export type EarningsPeriod = "today" | "week" | "month" | "all";
+export type EarningsTotals = {
+  period: EarningsPeriod; completed: number; accepted: number; received: number;
+  outstanding: number | null; pending: number; active_contractors: number;
+};
+export type Command = "earnings" | "spell_contractor" | "repeat_contractor" | "workflow_new" | "workflow_open" | "workflow_next" | "workflow_step" | "workflow_pause" | "workflow_back" | Role | "new" | "new_work" | "open_contractor" | "job" | "handover" | "assessment" | "deduction" | "review" | "payment" | "summary" | "slip" | "cancel" | "select" | "edit_quantity" | "edit_rate" | "edit_contractor_name" | "undo" | "reminders" | "voice_help";
 export type Batch = {
   id: string; number: number; created_at: string; contractor_name: string | null; contractor_id: string | null; payment_due: string | null;
   contractor_name_en?: string | null;
   reminder?: { status: "paid" | "overdue" | "due_today" | "upcoming"; partial: boolean; balance: number } | null;
+};
+export type ReminderSchedule = {
+  work: (Batch & { work_due: string; remaining_pieces: number })[];
+  payments: (Batch & { balance: number; basis: "accepted" | "worker"; status: "overdue" | "due_today" | "upcoming" | "undated" })[];
 };
 export type Contractor = {
   id: string; name: string; identifier: string; display_name: string; job_count: number;
   display_name_en?: string;
   completed: number; received: number; outstanding: number; incomplete: number;
 };
-export type Reply = Record<Lang | "en", string> & { destination?: "slip" | null; show_cards?: boolean; statement_mode?: "preview" | "share"; contractor_scope?: string };
+export type Reply = Record<Lang | "en", string> & { destination?: "slip" | null; show_cards?: boolean; statement_mode?: "preview" | "share"; contractor_scope?: string; search_cards?: string[] | null; search_balances?: Record<string, number>; earnings?: EarningsTotals };
 export type LedgerEvent = {
   id: string; kind: string; role: Role; input_method: string; created_at: string; replaces: string | null;
   data: Record<string, string | number | null>;
@@ -106,6 +115,10 @@ export const settlement = {
     else form.set("text", input);
     return json<SettlementState>("/turn", token, form);
   },
+  earnings: (token: string, period: EarningsPeriod) => json<EarningsTotals>(`/earnings?period=${period}`, token),
+  reminderSchedule: (token: string) => json<ReminderSchedule>("/reminder-dashboard", token),
+  paymentReminderMessage: (token: string, batch: string) =>
+    json<{ text: string }>(`/payment-reminder-message?batch=${encodeURIComponent(batch)}`, token),
   reminders: (token: string) => json<(Batch & { reminder: NonNullable<Batch["reminder"]>; accepted_balance: number | null; disputed_deduction: number | null; disputed_work: number | null })[]>("/reminders", token),
   details: (token: string, revision: number, contractor_name: string, payment_due: string | null) =>
     json<SettlementState>("/details", token, { revision, contractor_name, payment_due }),

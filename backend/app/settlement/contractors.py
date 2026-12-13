@@ -104,14 +104,17 @@ ALL = {"en": "Show all contractors", "hi": "मेरे सभी ठेके�
 
 
 def request(text):
-    text = re.sub(r"[.!?।,]+$", "", " ".join(text.strip().split())).casefold()
+    text = re.sub(r"[.!?।,]+$", "", " ".join(text.strip().split())).casefold().replace("’", "'")
     if text in ALL.values() or text in {"show my contractors", "కాంట్రాక్టర్లు అందరి లెక్క చూపించు",
                                         "నా కాంట్రాక్టర్ల అందరి లెక్క చూపించు", "सभी ठेकेदारों का हिसाब दिखाओ"}:
         return "all", "", ""
+    if re.fullmatch(r"(?:show|open|find|list) (?:my )?(?:work records?|contractor ledger)|(?:काम के रिकॉर्ड|ठेकेदार का हिसाब) दिखा(?:ओ|इए)?|పని లెక్క చూపించు(?:ండి)?", text):
+        return "ledger", "", ""
     patterns = (
-        ("ledger", r"(.+?) దగ్గర చేసిన పని చూపించు(?:ండి)?"),
-        ("ledger", r"(.+?) का हिसाब दिखा(?:ओ|इए)"),
-        ("ledger", r"(?:show|open) (.+?)(?:'s ledger|'s work| ledger)"),
+        ("ledger", r"(.+?) దగ్గర (?:(?:నా|చేసిన) )?పని(?: లెక్క| రికార్డులు)? చూపించు(?:ండి)?"),
+        ("ledger", r"(.+?) के (?:काम|रिकॉर्ड)(?: का हिसाब| (?:के )?रिकॉर्ड)? दिखा(?:ओ|इए)?"),
+        ("ledger", r"(.+?) का (?:काम|हिसाब|काम का हिसाब) दिखा(?:ओ|इए)"),
+        ("ledger", r"(?:show|open|find|list) (?:me )?(.+?)(?:'s (?:ledger|work(?: records?)?|jobs?|job cards?)| ledger)"),
         ("balance", r"(.+?) దగ్గర (?:ఇంకా )?ఎంత (?:డబ్బు )?(?:రావాలి|బాకీ ఉంది)"),
         ("balance", r"(.+?) से कितने पैसे बाकी (?:है|हैं)"),
         ("balance", r"how much is outstanding from (.+)"),

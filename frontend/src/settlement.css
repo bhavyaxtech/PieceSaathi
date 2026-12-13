@@ -183,3 +183,25 @@ button.ps-example { grid-template-columns: auto 1fr; align-items: center; gap: .
   .ps-home-links .ps-primary { grid-column: 1 / -1; }
   .ps-home-links .ps-action { justify-content: center; text-align: center; }
 }
+
+.ps-earnings { margin-bottom: 1rem; }
+.ps-earnings-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem; }
+.ps-earnings-filters { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .65rem; }
+.ps-earnings-filters button[aria-pressed="true"] { background: var(--ps-green); color: white; border-color: var(--ps-green); }
+.ps-earnings .ps-earnings-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.ps-earnings .ps-earnings-metrics > div { display: grid; align-content: start; gap: .22rem; padding: .65rem; border: 0; border-radius: .55rem; background: var(--ps-cream); }
+.ps-earnings-metrics dt { color: var(--ps-muted); font-size: .86rem; overflow-wrap: anywhere; }
+.ps-earnings .ps-earnings-metrics dd { text-align: start; color: var(--ps-green); font-size: clamp(1.05rem, 3vw, 1.3rem); }
+.ps-earnings > small { margin-top: .55rem; color: var(--ps-muted); }
+@media (min-width: 680px) {
+  .ps-earnings .ps-earnings-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.ps-reminder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .7rem; }
+.ps-reminder-panel > ul { list-style: none; padding: 0; max-height: 15rem; overflow: auto; }
+.ps-reminder-panel p { margin-top: .45rem; }
+.ps-reminder-panel li { display: grid; justify-items: start; gap: .25rem; margin-top: .55rem; padding-top: .55rem; border-top: 1px solid var(--ps-border); }
+.ps-reminder-panel li > button { text-align: start; }
+.ps-reminder-overdue { color: #823a2b; font-weight: 700; }
+.ps-reminder-preview { margin-top: .8rem; padding-top: .45rem; border-top: 1px solid var(--ps-border); }
+.ps-reminder-preview p { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: .65rem; }

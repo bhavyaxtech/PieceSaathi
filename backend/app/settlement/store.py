@@ -71,15 +71,21 @@ def save_contractor(db, session_id, name, identifier=""):
                               WHERE session_id=? AND name_key=? AND identifier_key=?""", keys).fetchone())
 
 
-def contractor_totals(db, session_id, batches):
-    profiles = [dict(row) for row in db.execute(
-        "SELECT id,name,identifier FROM settlement_contractors WHERE session_id=? ORDER BY name_key,identifier_key", (session_id,)
-    )]
+def session_events(db, session_id):
     events = defaultdict(list)
     for event in db.execute("""SELECT e.* FROM settlement_events e JOIN settlement_batches b ON b.id=e.batch_id
                                WHERE b.session_id=? ORDER BY e.batch_id,e.seq""", (session_id,)):
         events[event["batch_id"]].append({"id": event["id"], "kind": event["kind"], "role": event["role"],
-                                         "replaces": event["replaces"], "data": json.loads(event["payload"])})
+                                         "replaces": event["replaces"], "created_at": event["created_at"],
+                                         "data": json.loads(event["payload"])})
+    return events
+
+
+def contractor_totals(db, session_id, batches):
+    profiles = [dict(row) for row in db.execute(
+        "SELECT id,name,identifier FROM settlement_contractors WHERE session_id=? ORDER BY name_key,identifier_key", (session_id,)
+    )]
+    events = session_events(db, session_id)
     groups = defaultdict(list)
     outstanding = 0
     for batch in batches:

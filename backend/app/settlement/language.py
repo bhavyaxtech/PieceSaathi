@@ -85,7 +85,8 @@ def vocabulary(lang):
         return (get_pack(lang).GRAMMARS["IDLE"] | set(MONTHS[lang]) |
                 set("at contractor contractors worker register record new back again number card cards share statement whatsapp "
                     "much still supposed pay me difference balance finished delivered accepted work due please only got rupees "
-                    "continue later pause resume next unknown correct repeat another no nothing"
+                    "continue later pause resume next unknown correct repeat another no nothing "
+                    "who owes owe pending payments unpaid earnings earn earned week yesterday today latest recent jobs records dashboard summary overview month monthly weekly all time tomorrow deadline deadlines assignments overdue needs should"
                     .split()) | {word for group in TERMS[lang].values() for word in group.split()})
     extra = {"पर्ची", "पर्चा", "अनजान", "ठेकेदार", "रजिस्टर", "रजिस्‍टर", "कामगार"} if lang == "hi" else {"చీటీ", "చిట్టీ", "కాంట్రాక్టర్", "రిజిస్టర్", "పనివారు", "పుస్తకం"}
     months = set(MONTHS[lang]) | (set(MONTH_ALIASES) if lang == "hi" else set())
@@ -98,8 +99,8 @@ def vocabulary(lang):
     extras |= ({"दर्ज", "करना", "दिखाओ", "दिखाइए", "पुरानी", "पर्चियाँ", "दोहराओ", "दोहराइए", "फिर", "पीछे", "जाना", "बदलना", "पहले", "पूरा"}
                if lang == "hi" else {"నమోదు", "చేయాలి", "చూపించు", "చూపించండి", "చీటీలు", "వెనక్కి", "వెళ్ళాలి", "వెళ్లాలి",
                                     "మళ్ళీ", "మళ్లీ", "మార్చాలి", "ముందు", "చెప్పినది", "చేసిన", "పూర్తి", "కోత", "వినిపించు"})
-    extras |= set(("बाद में जारी रखें आगे फिर रोकें पता अनजान कुछ वजह कारण" if lang == "hi" else
-                   "తర్వాత కొనసాగించు కొనసాగించండి తెలియదు మరో కారణం ఏమీ").split())
+    extras |= set(("बाद में जारी रखें आगे फिर रोकें पता अनजान कुछ वजह कारण किससे किसके किनसे बकाया लंबित आज कल पिछला पिछली पिछले हफ्ते हफ़्ते सप्ताह कमाई कमाया कमाए काम आखिरी आख़िरी अंतिम रिकॉर्ड सारांश डैशबोर्ड महीने मासिक साप्ताहिक किसे किसको कल देना जमा निकल समय" if lang == "hi" else
+                   "తర్వాత కొనసాగించు కొనసాగించండి తెలియదు మరో కారణం ఏమీ ఎవరి ఎవరెవరి చివరి చివరిగా చేసిన నిన్న ఇవాళ వారం గత సంపాదించాను సంపాదన ఆదాయం రావాల్సిన చెల్లింపులు పెండింగ్ రికార్డు రికార్డులు సారాంశం డాష్ బోర్డ్ నెల నెలవారీ వారపు ఆదాయ అప్పగించాలి గడువు దాటిన చెల్లించాలి రేపు పనులు ఆలస్యమైన").split())
     return extras | get_pack(lang).GRAMMARS["IDLE"] | {word for group in TERMS[lang].values() for word in group.split()} | extra | months | labels
 
 

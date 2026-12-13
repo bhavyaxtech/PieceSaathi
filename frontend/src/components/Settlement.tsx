@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { Lang } from "../settlementApi";
+import type { EarningsPeriod, EarningsTotals, Lang, ReminderSchedule } from "../settlementApi";
 import { readToken, saveToken, settlement, SettlementError, type Command, type Role, type SettlementState, type WorkflowStep } from "../settlementApi";
 import { batchName, contractorName, say, useSettlementLanguage, workDescription } from "../settlementCopy";
 import { useRecorder } from "../useRecorder";
 import { useSettlementAudio } from "../useSettlementAudio";
 import { BundleIcon, MicIcon, PlayIcon, StopIcon } from "./Icons";
+import { EarningsDashboard } from "./EarningsDashboard";
+import { WorkPaymentReminders } from "./WorkPaymentReminders";
 import { amount, EventHistory, localDate, RecordTotals } from "./SettlementRecord";
 
 const languages = { te: "తెలుగు", hi: "हिन्दी", en: "English" } as const;
@@ -33,8 +35,12 @@ export function Settlement() {
   const [error, setError] = useState<"unavailable" | "changed" | null>(null);
   const [emptyRecording, setEmptyRecording] = useState(false);
   const [fallback, setFallback] = useState("");
-  const [reminders, setReminders] = useState<Awaited<ReturnType<typeof settlement.reminders>>>([]);
+  const [earningsPeriod, setEarningsPeriod] = useState<EarningsPeriod>("all");
+  const [earningsTotals, setEarningsTotals] = useState<EarningsTotals>();
+  const [earningsUnavailable, setEarningsUnavailable] = useState(false);
+  const [schedule, setSchedule] = useState<ReminderSchedule>();
   const [showCards, setShowCards] = useState(false);
+  const [searchResults, setSearchResults] = useState<{ ids: string[]; balances: Record<string, number> } | null>(null);
   const [contractorFilter, setContractorFilter] = useState("");
   const [showContractors, setShowContractors] = useState(false);
   const [guided, setGuided] = useState(() => {
@@ -67,12 +73,24 @@ export function Settlement() {
     if (!token || revision == null) return;
     let current = true;
     const refresh = () => {
-      void settlement.reminders(token).then(items => { if (current) setReminders(items); }).catch(() => undefined);
+      void settlement.reminderSchedule(token).then(items => { if (current) setSchedule(items); }).catch(() => undefined);
     };
     refresh();
     const timer = window.setInterval(refresh, 60_000);
     return () => { current = false; window.clearInterval(timer); };
   }, [token, revision]);
+
+  useEffect(() => {
+    if (!token || revision == null) return;
+    let current = true;
+    setEarningsUnavailable(false);
+    settlement.earnings(token, earningsPeriod).then(totals => {
+      if (current) setEarningsTotals(totals);
+    }).catch(() => {
+      if (current) setEarningsUnavailable(true);
+    });
+    return () => { current = false; };
+  }, [token, revision, earningsPeriod]);
 
   async function begin(language: Lang) {
     setSelected(language);
@@ -106,7 +124,19 @@ export function Settlement() {
     try {
       const next = await work(token, revision);
       setState(previous => previous && previous.revision > next.revision ? previous : next);
+      if (next.reply.earnings) {
+        setEarningsTotals(next.reply.earnings);
+        setEarningsPeriod(next.reply.earnings.period);
+      }
       if (next.reply.show_cards) setShowCards(true);
+      if ("search_cards" in next.reply) {
+        setContractorFilter("");
+        setSearchResults(next.reply.search_cards ? {
+          ids: next.reply.search_cards, balances: next.reply.search_balances ?? {},
+        } : null);
+      } else if (next.reply.show_cards || next.reply.contractor_scope) {
+        setSearchResults(null);
+      }
       if (next.reply.contractor_scope) {
         const scope = next.reply.contractor_scope;
         setShowContractors(true);
@@ -251,13 +281,13 @@ export function Settlement() {
   const savedBatches = state?.batches ?? [];
   const contractors = state?.contractors ?? [];
   const selectedContractor = contractors.find(contractor => contractor.id === contractorFilter);
-  const visibleBatches = selectedContractor
-    ? savedBatches.filter(card => card.contractor_id === selectedContractor.id)
-    : savedBatches;
+  const visibleBatches = searchResults
+    ? searchResults.ids.flatMap(id => savedBatches.filter(card => card.id === id))
+    : selectedContractor ? savedBatches.filter(card => card.contractor_id === selectedContractor.id) : savedBatches;
   useEffect(() => {
     if (!notifications || Notification.permission !== "granted") return;
-    for (const item of reminders) {
-      if (item.reminder.status !== "overdue") continue;
+    for (const item of schedule?.payments ?? []) {
+      if (item.status !== "overdue") continue;
       const key = `piecesaathi.reminder.${item.id}.${item.payment_due}`;
       if (notified.current.has(key)) continue;
       try { if (localStorage.getItem(key)) continue; } catch { /* session deduplication applies */ }
@@ -265,13 +295,13 @@ export function Settlement() {
         new Notification(l("paymentOverdue"), {
           tag: key,
           body: [batchName(item, lang) ?? `${l("batch")} #${item.number}`,
-            l("reminderRecorded"), amount(item.reminder.balance)].join(" · "),
+            l(item.basis === "accepted" ? "payableBalance" : "completedWorkBalance"), amount(item.balance)].join(" · "),
         });
         notified.current.add(key);
         try { localStorage.setItem(key, "1"); } catch { /* session deduplication applies */ }
       } catch { /* in-app reminder remains visible */ }
     }
-  }, [notifications, reminders, lang]);
+  }, [notifications, schedule, lang]);
 
   const readback = state && <div className="ps-readback" aria-live="polite"><p>{state.reply[lang]}</p>
     <button type="button" onClick={replay} disabled={locked}>{l("replay")}</button>
@@ -309,11 +339,14 @@ export function Settlement() {
         <div className="ps-home-links">
           <button type="button" className="ps-action ps-primary" disabled={!mayOpenCard} onClick={() => void action("workflow_new")}>＋ {l("newWork")}</button>
           <button type="button" className="ps-action" aria-expanded={showCards} aria-controls="ps-saved-cards"
-            onClick={() => { setShowCards(open => !open); setContractorFilter(""); }}>{l("savedWork")}</button>
+            onClick={() => { setShowCards(open => !open); setContractorFilter(""); setSearchResults(null); }}>{l("savedWork")}</button>
           <button type="button" className="ps-action" aria-expanded={showContractors} aria-controls="ps-contractors"
             onClick={() => setShowContractors(open => !open)}>{l("myContractors")}</button>
         </div>
       </nav>}
+      {state && <EarningsDashboard lang={lang} period={earningsPeriod}
+        totals={earningsTotals?.period === earningsPeriod ? earningsTotals : undefined} unavailable={earningsUnavailable}
+        onPeriod={setEarningsPeriod} onListen={() => void action("earnings", earningsPeriod)} listenDisabled={locked} />}
       {state && <div className="ps-workspace">
         <section className="ps-voice" aria-labelledby="voice-step">
           <div className="ps-voice-top"><h2 id="voice-step">{l(progressStep ?? "voice")}</h2>
@@ -431,6 +464,8 @@ export function Settlement() {
           </details>}
         </section>
         <div className="ps-register">
+          {token && schedule && <WorkPaymentReminders token={token} lang={lang} schedule={schedule}
+            openCard={id => void action("workflow_open", id)} openDisabled={!mayOpenCard} />}
           <section className="ps-paper ps-tools">
             <div className="ps-card-header">
               <div className="ps-tools-title">
@@ -443,7 +478,10 @@ export function Settlement() {
             </div>
             <div id="ps-saved-cards" hidden={!showCards}>
               {draft && state.batches.some(batch => batch.id !== state.batch?.id) && <p className="ps-caution">{l("finishBeforeSwitch")}</p>}
-              {contractors.length > 0 && <label className="ps-contractor-filter">
+              {searchResults && <button type="button" className="ps-action"
+                onClick={() => setSearchResults(null)}>{l("clearSearch")}</button>}
+              {searchResults && !visibleBatches.length && <p role="status">{l("noSearchCards")}</p>}
+              {!searchResults && contractors.length > 0 && <label className="ps-contractor-filter">
                 {l("filterContractor")}
                 <select value={selectedContractor?.id ?? ""} onChange={event => setContractorFilter(event.target.value)}>
                   <option value="">{l("allContractors")}</option>
@@ -455,6 +493,7 @@ export function Settlement() {
                   disabled={!mayOpenCard} onClick={() => void action("workflow_open", card.id)}>
                   <strong>{batchName(card, lang) ?? l("unnamedContractor")}</strong>
                   <small>{l("batch")} #{card.number} · {localDate(card.created_at, lang)}</small>
+                  {searchResults?.balances[card.id] != null && <small>{l("completedWorkBalance")} {amount(searchResults.balances[card.id])}</small>}
                 </button></li>)}</ul>
             </div>
             {flow && (batch || draft === "job") && <ol className="ps-progress" aria-label={l("workProgress")}>
@@ -526,22 +565,6 @@ export function Settlement() {
               </li>)}</ul>
             </> : <p>{l("contractorEmpty")}</p>}
           </details>
-          {reminders.length > 0 && <details className="ps-paper" open={reminders.some(item => item.reminder.status === "overdue")}>
-            <summary>{l("paymentReminders")} ({reminders.length})
-              {reminders.some(item => item.reminder.status === "overdue") && ` · ${l("paymentOverdue")}`}</summary>
-            <button type="button" className="ps-action" disabled={locked} onClick={() => void action("reminders")}>{l("listenReminders")}</button>
-            <ul className="ps-batch-list">{reminders.map(item => <li key={item.id}>
-              <button type="button" className="ps-action" disabled={!mayOpenCard} onClick={() => void action("workflow_open", item.id)}>
-                {l("batch")} #{item.number}{batchName(item, lang) && ` · ${batchName(item, lang)}`} · {item.payment_due && localDate(item.payment_due, lang)}
-              </button>
-              <p className={item.reminder.status === "overdue" ? "ps-caution" : "ps-source"}>
-                {l(item.reminder.status === "overdue" ? "paymentOverdue" : item.reminder.status === "due_today" ? "paymentToday" : "paymentUpcoming")} · {l("reminderRecorded")} {amount(item.reminder.balance)}
-                {item.accepted_balance != null && <> · {l("payableBalance")} {amount(item.accepted_balance)}</>}
-                {!!item.disputed_work && <><br />{l("disputed")}: {amount(item.disputed_work)}</>}
-                {!!item.disputed_deduction && <><br />{l("disputedStatus")} · {l("deduction")}: {amount(item.disputed_deduction)}</>}
-              </p>
-            </li>)}</ul>
-          </details>}
           {state.batch || state.new_job_draft ? <>
             {state.batch && <section className="ps-paper ps-settlement-overview">
               <div className="ps-settlement-hero"><h2>{l("payableBalance")}</h2>

@@ -8,6 +8,7 @@ from starlette.datastructures import UploadFile
 
 from ..nlu.lang import RegisterLang
 from . import service, store
+from .earnings import Period
 
 router = APIRouter(prefix="/settlement")
 
@@ -23,7 +24,7 @@ class LanguageChange(Start):
 class Action(BaseModel):
     revision: int = Field(ge=0)
     command: Literal["new", "new_work", "open_contractor", "job", "handover", "assessment", "deduction", "review", "payment", "worker", "contractor", "register", "summary", "slip", "cancel", "select", "edit_quantity", "edit_rate", "edit_contractor_name", "undo", "reminders", "voice_help",
-                     "workflow_new", "workflow_open", "workflow_next", "workflow_step", "workflow_pause", "workflow_back", "spell_contractor", "repeat_contractor"]
+                     "workflow_new", "workflow_open", "workflow_next", "workflow_step", "workflow_pause", "workflow_back", "spell_contractor", "repeat_contractor", "earnings"]
     batch: str | None = None
 
 
@@ -103,6 +104,25 @@ async def turn(request: Request, authorization: str | None = Header(None), x_tim
         if field == "sample" and value == "1":
             return await run_in_threadpool(service.turn, token, int(revision), sample=True, timezone_name=x_time_zone, guided=form.get("guided") == "1", lifecycle=form.get("lifecycle") == "1")
         raise HTTPException(422, "Invalid speech input")
+
+
+@router.get("/earnings")
+def earnings(period: Period, response: Response, authorization: str | None = Header(None), x_time_zone: str | None = Header(None)):
+    response.headers["Cache-Control"] = "no-store"
+    return service.earnings_dashboard(_token(authorization), period, x_time_zone)
+
+
+@router.get("/reminder-dashboard")
+def reminder_dashboard(response: Response, authorization: str | None = Header(None), x_time_zone: str | None = Header(None)):
+    response.headers["Cache-Control"] = "no-store"
+    return service.reminder_dashboard(_token(authorization), x_time_zone)
+
+
+@router.get("/payment-reminder-message")
+def payment_reminder_message(batch: str, response: Response, authorization: str | None = Header(None),
+                             x_time_zone: str | None = Header(None)):
+    response.headers["Cache-Control"] = "no-store"
+    return service.payment_reminder_message(_token(authorization), batch, x_time_zone)
 
 
 @router.get("/reminders")
