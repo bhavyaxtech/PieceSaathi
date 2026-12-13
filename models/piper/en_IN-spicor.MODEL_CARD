@@ -1,0 +1,19 @@
+---
+license: agpl-3.0
+language:
+- en
+base_model:
+- rhasspy/piper-voices
+tags:
+- ljspeech
+- text-to-speech
+- tts
+- en_IN
+- indian
+- english
+---
+
+A fast, local, web-based neural text-to-speech model that embeds espeak-ng for phonemization.
+
+
+Refer to the [GitHub repo](https://github.com/navgurukul/piper-tts-web) of the wrapper library for quick installation and usage!

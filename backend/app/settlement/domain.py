@@ -39,6 +39,7 @@ def reconcile(events: list[dict]) -> dict:
     terms = data("job")
     rate = terms.get("rate_paise")
     handover = data("handover").get("delivered")
+    completed_count = data("handover").get("completed", handover)
     accepted = data("assessment").get("accepted")
     pending = data("assessment").get("pending")
     disputed = data("assessment").get("disputed")
@@ -61,10 +62,12 @@ def reconcile(events: list[dict]) -> dict:
     gross = value(accepted)
     net = gross - deduction if gross is not None and deduction is not None else None
     status = review.get("status", "open") if deduction_id and review.get("deduction_id") == deduction_id else "open"
+    if status == "open" and deduction_id:
+        status = data("deduction").get("deduction_decision", "open")
     agreed = deduction if status == "agreed" and deduction is not None else 0
     payable = Decimal(gross) - Decimal(agreed) if gross is not None else None
     difference = payable - Decimal(received) if payable is not None else None
-    completed = value(handover)
+    completed = value(completed_count)
     completed_remaining = Decimal(completed) - Decimal(agreed) - Decimal(received) if completed is not None else None
     worker_balance = max(Decimal(0), completed_remaining) if completed_remaining is not None else None
     contractor_balance = max(Decimal(0), difference) if difference is not None else None
@@ -79,11 +82,12 @@ def reconcile(events: list[dict]) -> dict:
             "deductions": agreed, "net": int(payable) if payable is not None else None,
             "balance": int(contractor_balance) if contractor_balance is not None else None,
             "excess": int(max(0, -difference)) if difference is not None else None,
+            "worker_excess": int(max(0, -completed_remaining)) if completed_remaining is not None else None,
             "pending": value(pending), "disputed_work": value(disputed),
             "disputed_deduction": deduction if status == "disputed" else None,
         },
-        "terms": terms, "handover": handover, "accepted": accepted, "pending": pending,
-        "disputed": disputed, "deduction_paise": deduction,
+        "terms": terms, "completed": completed_count, "handover": handover, "accepted": accepted, "pending": pending,
+        "disputed": disputed, "deduction_paise": deduction, "deduction_reason": data("deduction").get("reason"),
         "deduction_status": status,
         "assessment_role": by_kind.get("assessment", {}).get("role"),
         "deduction_role": by_kind.get("deduction", {}).get("role"),

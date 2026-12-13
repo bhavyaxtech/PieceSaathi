@@ -51,6 +51,7 @@ COPY = {
     "rate": ("How much per piece?", "एक पीस का कितना?", "ఒక్కో పీసుకు ఎంత?"),
     "due": ("When is it due? Say a day or say skip.", "काम कब देना है? दिन बताइए या छोड़िए कहें।", "పని ఎప్పుడు ఇవ్వాలి? రోజు చెప్పండి లేదా వదిలేయండి అనండి."),
     "description": ("Say a short work description or say skip.", "काम का नाम बोलिए या छोड़िए कहें।", "పని పేరు చెప్పండి లేదా వదిలేయండి అనండి."),
+    "contractor_name": ("Say just the contractor’s name, or say skip.", "सिर्फ़ ठेकेदार का नाम बोलिए, या छोड़िए कहें।", "కాంట్రాక్టర్ పేరు మాత్రమే చెప్పండి లేదా వదిలేయండి అనండి."),
     "delivered": ("How many pieces did you hand over?", "आपने कितने पीस सौंपे?", "పూర్తి చేసి అప్పగించిన పీసులు ఎన్ని?"),
     "accepted": ("How many pieces were accepted?", "कितने पीस मंजूर हुए?", "ఎన్ని పీసులు అంగీకరించారు?"),
     "pending": ("How many pieces are pending? Say zero if none or say skip if unknown.", "कितने पीस बाकी हैं? कोई नहीं तो शून्य, पता नहीं तो कहिए छोड़ें।", "ఇంకా తేలని పీసులు ఎన్ని? ఏవీ లేకపోతే సున్నా అనండి. తెలియకపోతే వదిలేయండి అనండి."),
@@ -58,6 +59,11 @@ COPY = {
     "disputed": ("How many pieces are disputed?", "कितने पीस पर विवाद है?", "ఎన్ని పీసులు వివాదంలో ఉన్నాయి?"),
     "deduction": ("What deduction was reported? Say zero if there was none, or skip if unknown.", "कितनी कटौती बताई गई? नहीं हुई तो शून्य, पता नहीं तो छोड़ें।", "ఎంత కోత చెప్పారు? కోత లేకపోతే సున్నా, తెలియకపోతే వదిలేయండి అనండి."),
     "payment": ("How much did you actually receive?", "आपको वास्तव में कितने रुपये मिले?", "మీకు నిజంగా ఎంత డబ్బు అందింది?"),
+    "payment_recorded": ("Payment of {amount} recorded.", "{amount} का भुगतान दर्ज किया।", "{amount} చెల్లింపు నమోదు చేశాను."),
+    "payment_corrected": ("Payment corrected to {amount}.", "भुगतान सुधारकर {amount} दर्ज किया।", "చెల్లింపును {amount}కు సరిచేశాను."),
+    "payment_work": ("Your total work value is {amount}.", "आपके पूरे किए गए काम की कीमत {amount} है।", "మీ పని విలువ {amount}."),
+    "payment_progress": ("You have received {received}, and {balance} is still outstanding according to your work record.", "आपको {received} मिले हैं। आपके काम के हिसाब से {balance} बाकी हैं।", "మీకు {received} అందాయి. మీ పని లెక్క ప్రకారం ఇంకా {balance} రావాలి."),
+    "worker_excess": ("Received above the completed work balance: {amount}.", "पूरे किए गए काम के हिसाब से {amount} ज़्यादा मिले।", "పూర్తి చేసిన పని లెక్క కంటే {amount} ఎక్కువగా అందాయి."),
     "review": ("Do you agree with the deduction or dispute it?", "क्या आप कटौती से सहमत हैं या यह गलत है?", "కోతకు ఒప్పుకుంటున్నారా లేదా అది తప్పా?"),
     "ready": ("Say what you want to record, or ask for the settlement.", "जो दर्ज करना है वह बताइए, या हिसाब पूछिए।", "ఏది నమోదు చేయాలో చెప్పండి. లెక్క వినాలంటే లెక్క వివరించండి అని అడగండి."),
     "repeat": ("I couldn’t hear that clearly. {prompt}", "साफ़ सुनाई नहीं दिया। {prompt}", "స్పష్టంగా వినిపించలేదు. {prompt}"),
@@ -107,6 +113,7 @@ LABELS = {
     "register": ("Reported by the worker from the register", "कामगार ने रजिस्टर से बताया", "పనివారు రిజిస్టర్ నుంచి చెప్పినది"),
     "quantity": ("assigned", "काम के पीस", "పని పీసులు"), "rate": ("per piece", "प्रति पीस", "పీసుకు"),
     "due": ("due date", "देने की तारीख", "ఇవ్వాల్సిన తేదీ"), "description": ("work", "काम", "పని"),
+    "contractor_name": ("contractor name", "ठेकेदार का नाम", "కాంట్రాక్టర్ పేరు"),
     "delivered": ("handed over", "सौंपे गए पीस", "పూర్తి చేసిన పీసులు"), "accepted": ("accepted", "मंजूर पीस", "అంగీకరించిన పీసులు"),
     "pending": ("pending pieces", "बाकी पीस", "ఇంకా తేలని పీసులు"), "disputed": ("disputed pieces", "विवाद वाले पीस", "వివాదంలో ఉన్న పీసులు"),
     "deduction": ("reported deduction", "बताई गई कटौती", "చెప్పిన కోత"), "payment": ("payment received", "मिली रकम", "అందిన డబ్బు"),
@@ -116,7 +123,13 @@ LABELS = {
 REQUIRED = {"job": ("quantity", "rate"), "handover": ("delivered",), "assessment": ("accepted", "pending"),
             "deduction": ("deduction",), "payment": ("payment",), "review": ("review",)}
 CONTRACTOR_MODES = {"assessment", "deduction"}
-PIECE_FIELDS = {"quantity", "delivered", "accepted", "pending", "disputed"}
+LABELS.update({
+    "completed": ("completed pieces", "पूरे किए पीस", "పూర్తి చేసిన పీసులు"),
+    "reason": ("reason", "कारण", "కారణం"),
+    "no_payment": ("no payment received yet", "अभी कोई भुगतान नहीं मिला", "ఇంకా చెల్లింపు అందలేదు"),
+    "unknown_acceptance": ("acceptance is unknown", "मंज़ूरी की गिनती पता नहीं है", "అంగీకరించిన పీసుల లెక్క తెలియదు"),
+})
+PIECE_FIELDS = {"completed", "quantity", "delivered", "accepted", "pending", "disputed"}
 
 
 def phrase(key, lang, **values):
@@ -202,6 +215,31 @@ def focused_reply(summary, topic):
             parts.append(phrase("missing_other", lang))
         if p["excess"]:
             parts.append(f'{phrase("accepted_excess", lang)}: {cash(p["excess"])}.')
+        if p["worker_excess"]:
+            parts.append(phrase("worker_excess", lang, amount=cash(p["worker_excess"])))
+        return " ".join(parts)
+
+    return strings(render)
+
+
+def payment_reply(summary, event):
+    p = summary["payment_summary"]
+
+    def render(lang):
+        cash = lambda paise: _total_money(paise, lang)
+        parts = [phrase("payment_corrected" if event.replaces else "payment_recorded", lang,
+                        amount=cash(event.data["payment_paise"]))]
+        if p["completed"] is None:
+            parts += [phrase("answer_received", lang, amount=cash(p["received"])), phrase("missing_work", lang)]
+        else:
+            parts += [phrase("payment_work", lang, amount=cash(p["completed"])),
+                      phrase("payment_progress", lang, received=cash(p["received"]), balance=cash(p["completed_balance"]))]
+        if p["balance"] is not None:
+            parts.append(phrase("answer_accepted", lang, amount=cash(p["balance"])))
+        if p["worker_excess"]:
+            parts.append(phrase("worker_excess", lang, amount=cash(p["worker_excess"])))
+        if p["excess"]:
+            parts.append(f'{phrase("accepted_excess", lang)}: {cash(p["excess"])}.')
         return " ".join(parts)
 
     return strings(render)
@@ -283,6 +321,8 @@ def summary_reply(summary, destination=None):
                 parts.append(phrase("piece_difference", lang, count=spoken_count))
             if payment["balance_difference"] is not None and payment["balance_difference"] != payment["work_difference"]:
                 parts.append(f'{phrase("balance_difference", lang)}: {cash(payment["balance_difference"])}.')
+        if summary["completed"] is not None and summary["completed"] != summary["handover"]:
+            parts.append(f'{label("completed", lang)}: {qty(summary["completed"])}.')
         if summary["handover"] is None:
             parts.append(phrase("missing_work", lang))
         else:
@@ -294,6 +334,8 @@ def summary_reply(summary, destination=None):
         for key in ("pending", "disputed"):
             if summary[key] is not None and summary[f"{key}_paise"] is not None:
                 parts.append(f'{label(key, lang)}: {qty(summary[key])}, {cash(summary[f"{key}_paise"])}.')
+        if payment and payment["worker_excess"]:
+            parts.append(phrase("worker_excess", lang, amount=cash(payment["worker_excess"])))
         if check := summary["count_check"]:
             parts.append(count_warning(check, lang))
             if check["basis"] == "handover":
@@ -314,12 +356,54 @@ def summary_reply(summary, destination=None):
         if not payment and summary["contractor_net_paise"] is not None:
             parts.append(phrase("contractor_net", lang, amount=cash(summary["contractor_net_paise"])))
         if summary["received_paise"] is None:
-            parts.append(phrase("payment_unknown", lang))
+            parts.append(label("no_payment", lang) + "." if any(
+                event["kind"] == "payment_check" for event in summary["events"]) else phrase("payment_unknown", lang))
         else:
             parts.append(phrase("payment_total", lang, amount=cash(summary["received_paise"])))
         return " ".join(parts)
 
     return strings(render, destination=destination)
+
+
+def discrepancy_reply(summary, *, worker_balance=False):
+    reply = summary_reply(summary)
+    p = summary["payment_summary"]
+    if p["completed"] is None or p["accepted"] is None:
+        return reply
+
+    def cash(paise):
+        rupees, coins = divmod(paise, 100)
+        return f"{rupees:,}" + (f".{coins:02d}" if coins else "") + (" rupee" if paise == 100 else " rupees")
+
+    parts = [
+        f'You completed {summary["completed"]} pieces worth {cash(p["completed"])}.',
+        f'Your contractor accepted {summary["accepted"]} pieces worth {cash(p["accepted"])}.',
+    ]
+    if summary["completed"] != summary["handover"]:
+        parts.append(f'You handed over {summary["handover"]} of those pieces.')
+    if check := summary["count_check"]:
+        parts.append(count_warning(check, "en"))
+    else:
+        if summary["pending"] and p["pending"] is not None:
+            prefix = "The remaining" if summary["pending"] == p["piece_difference"] and summary["completed"] == summary["handover"] else "Another"
+            parts.append(f'{prefix} {summary["pending"]} pieces, worth {cash(p["pending"])}, are still pending acceptance.')
+        if summary["disputed"] and p["disputed_work"] is not None:
+            parts.append(f'{summary["disputed"]} pieces worth {cash(p["disputed_work"])} are disputed.')
+        if summary["unclassified"]:
+            parts.append(f'{summary["unclassified"]} pieces still need a status.')
+    if p["deductions"]:
+        parts.append(f'Agreed deductions total {cash(p["deductions"])}.')
+    if summary["received_paise"] is None:
+        parts.append(f'No payments have been recorded. {cash(p["balance"])} is outstanding for accepted work.')
+    else:
+        parts.append(f'You have received {cash(p["received"])}, so {cash(p["balance"])} is outstanding for accepted work.')
+    if worker_balance and p["completed_balance"] != p["balance"]:
+        parts.append(f'Your work record shows {cash(p["completed_balance"])} still outstanding.')
+    if p["worker_excess"]:
+        parts.append(phrase("worker_excess", "en", amount=cash(p["worker_excess"])))
+    if p["excess"]:
+        parts.append(f'You received {cash(p["excess"])} above the accepted work balance.')
+    return {**reply, "en": " ".join(parts)}
 
 
 def _existing(summary, kind):
@@ -367,7 +451,9 @@ def voice_back(draft, summary):
     mode = draft.get("mode")
     if mode == "job" and not draft.get("draft_correction") and not draft.get("resume_after_saved"):
         fields = draft["fields"]
-        previous = next((key for key in reversed(("quantity", "rate", "due", "description")) if key in fields), None)
+        order = ("quantity", "rate", "due", "description")
+        order = ("contractor_name", *order) if draft.get("contractor_id") else (*order, "contractor_name")
+        previous = next((key for key in reversed(order) if key in fields), None)
         if previous:
             revised = {key: value for key, value in draft.items() if key not in {"proposal_id", "changes", "readback"}}
             return _ask({**revised, "fields": {key: value for key, value in fields.items() if key != previous}}, previous, summary)
@@ -407,16 +493,29 @@ def _changes(draft, summary):
     if mode == "job":
         add("job", {"quantity": f["quantity"], "rate_paise": f["rate"] * 100,
                     "due": f.get("due"), "description": f.get("description")})
+        if draft["new_batch"] and draft.get("completed_work"):
+            add("handover", {"delivered": f["quantity"]})
     elif mode == "handover":
-        add(mode, {"delivered": f["delivered"]})
+        handover = {"delivered": f["delivered"]}
+        if "completed" in f:
+            handover["completed"] = f["completed"]
+        elif (previous := _existing(summary, "handover")) and "completed" in previous["data"]:
+            handover["completed"] = max(f["delivered"], previous["data"]["completed"])
+        add(mode, handover)
     elif mode == "assessment":
         add(mode, {key: f.get(key) for key in ("accepted", "pending", "disputed")})
         if f.get("deduction") is not None:
             add("deduction", {"deduction_paise": f["deduction"] * 100})
     elif mode == "deduction" and f["deduction"] is not None:
-        add(mode, {"deduction_paise": f["deduction"] * 100})
+        payload = {"deduction_paise": f["deduction"] * 100}
+        if "deduction_decision" in f:
+            payload.update(reason=f.get("reason"), deduction_decision=f["deduction_decision"])
+        add(mode, payload)
     elif mode == "payment":
-        add(mode, {"payment_paise": f["payment"] * 100}, draft["correction"])
+        if draft.get("lifecycle") and f["payment"] == 0:
+            add("payment_check", {})
+        else:
+            add(mode, {"payment_paise": f["payment"] * 100}, draft["correction"])
     elif mode == "review":
         add(mode, {"status": f["review"], "deduction_id": _existing(summary, "deduction")["id"]})
     return result
@@ -433,11 +532,15 @@ def _proposal(draft, summary, method):
         facts = []
         keys = {"rate_paise": "rate", "deduction_paise": "deduction", "payment_paise": "payment"}
         for event in changes:
+            if event.kind == "payment_check":
+                facts.append(label("no_payment", lang))
+            if event.kind == "assessment" and event.data["accepted"] is None:
+                facts.append(label("unknown_acceptance", lang))
             old = next((item["data"] for item in summary["events"] if item["id"] == event.replaces), {})
             for key, value in event.data.items():
                 if value is None or key == "deduction_id":
                     continue
-                if key == "status":
+                if key in {"status", "deduction_decision"}:
                     facts.append(phrase("disputed_status" if value == "disputed" else value, lang))
                     continue
                 field = keys.get(key, key)
@@ -448,9 +551,13 @@ def _proposal(draft, summary, method):
                     display = phrase("amend", lang, old=previous, new=display).rstrip(".।")
                 facts.append(f"{label(field, lang)}: {display}")
         if draft["mode"] == "job":
+            if name := draft.get("contractor_label") or draft["fields"].get("contractor_name"):
+                facts.append(f'{label("contractor_name", lang)}: {name}')
             total = draft["fields"]["quantity"] * draft["fields"]["rate"] * 100
             facts.append(phrase("voice_job_value", lang) + ": " + _total_money(total, lang))
         readback = ". ".join([phrase(draft["role"], lang), *facts])
+        if context := draft.get("card_context"):
+            readback = f"{context[lang]} {readback}"
         if check:
             return f'{readback}. {count_warning(check, lang)} {phrase("ask_confirm_report", lang)}'
         return f'{readback}. {phrase("ask_confirm", lang)}'
@@ -541,12 +648,13 @@ def draft_replacement(text, lang, draft, summary, method):
         return draft, prompt("clarify_correction"), []
     old, new = (span[0] for span in spans)
     fields = draft["fields"]
-    editable = {"quantity", "rate", "delivered", "accepted", "pending", "disputed", "payment", "deduction"}
+    editable = {"completed", "quantity", "rate", "delivered", "accepted", "pending", "disputed", "payment", "deduction"}
     words = set(normalize(text, lang))
     named = {key for key, aliases in {
         "rate": {"धार", "दर", "रेट", "ధర", "పీసుకు", "rate"},
         "payment": {"मिले", "भुगतान", "ఇచ్చారు", "చెల్లింపు", "payment"},
-        "delivered": {"सौंपे", "दिए", "పూర్తి", "ఇచ్చాను", "completed"},
+        "delivered": {"सौंपे", "दिए", "పూర్తి", "ఇచ్చాను", "delivered"},
+        "completed": {"completed", "పూర్తి", "पूरे"},
         "accepted": {"मंजूर", "स्वीकार", "తీసుకున్నారు", "అంగీకరించారు", "accepted"},
     }.items() if words & aliases}
     candidates = [key for key in editable if fields.get(key) == old and (not named or key in named)]
@@ -558,6 +666,10 @@ def draft_replacement(text, lang, draft, summary, method):
     if field in {"quantity", "rate", "payment"} and not new:
         return draft, prompt("clarify_correction"), []
     updated = {**fields, field: new}
+    if draft.get("lifecycle") == "handover" and (updated.get("delivered") or 0) > (updated.get("completed") or 0):
+        return draft, prompt("clarify_correction"), []
+    if draft.get("lifecycle") == "assessment" and sum(updated.get(key) or 0 for key in ("accepted", "pending", "disputed")) > (summary["handover"] or 0):
+        return draft, prompt("clarify_correction"), []
     rate = updated.get("rate", (summary["terms"].get("rate_paise") or 0) // 100)
     if rate * max((updated.get(key) or 0 for key in PIECE_FIELDS), default=0) > MAX_RUPEES:
         return draft, prompt("clarify_correction"), []
@@ -583,6 +695,15 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
         if dialog.get("draft_correction") or dialog.get("resume_after_saved"):
             return answer(dialog, False)
         return (*begin("cancel", dialog, summary), [])
+    if mode == "job" and ask == "contractor_name":
+        spoken = " ".join(words)
+        name = " ".join(text.split())
+        if spoken == "skip" or (words and words <= set(TERMS[lang]["skip"].split())):
+            name = None
+        elif len(name) > 80 or not any(char.isalpha() for char in name) or agreement(spoken, lang) is not None:
+            return dialog, strings(lambda local: phrase("repeat", local, prompt=phrase(ask, local))), []
+        fields = {**dialog["fields"], "contractor_name": name}
+        return (*_proposal({**dialog, "fields": fields}, summary, method), [])
     if mode and mode != "undo" and not dialog.get("draft_correction") and not dialog.get("resume_after_saved") and is_replacement(text, lang):
         if change := draft_replacement(text, lang, dialog, summary, method):
             return change
@@ -608,7 +729,8 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
                 "hi": {"quantity": "संख्या", "handover": "पीस दिए", "rate": "दर", "payment": "रुपये मिले"},
                 "te": {"quantity": "సంఖ్య", "handover": "పీసులు ఇచ్చాను", "rate": "ధర", "payment": "రూపాయలు వచ్చాయి"},
             }
-            delimiter = "नहीं" if lang == "hi" else "కాదు"
+            suffix["en"] = {"quantity": "pieces", "handover": "pieces delivered", "rate": "rupees per piece", "payment": "rupees received"}
+            delimiter = {"hi": "नहीं", "te": "కాదు", "en": "not"}[lang]
             command = f'{context["old"]} {delimiter} {context["new"]} {suffix[lang][choices[0]]}'
             return turn(command, lang, {"role": role}, summary, today, method)
         if len(words) <= 4 and not numbers_in(text, lang=lang):
@@ -635,7 +757,7 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
             if role != "worker" and "accepted" in cues and summary["accepted"] == old and len(spans) == 2:
                 if summary["assessment_role"] != role:
                     return dialog, prompt("same_role"), []
-                command = f"असल {new} मंजूर" if lang == "hi" else f"నిజానికి {new} అంగీకరించారు"
+                command = {"hi": f"असल {new} मंजूर", "te": f"నిజానికి {new} అంగీకరించారు", "en": f"actually {new} accepted"}[lang]
                 return turn(command, lang, dialog, summary, today, method)
             if words & {"संख्या", "సంఖ్య"}:
                 named = {"quantity"}
@@ -650,33 +772,42 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
                 "hi": {"quantity": f"{new} पीस", "rate": f"दर {new} रुपये", "handover": f"{new} पीस दिए", "payment": f"{new} रुपये मिले"},
                 "te": {"quantity": f"{new} పీసులు", "rate": f"ధర {new} రూపాయలు", "handover": f"{new} పీసులు ఇచ్చాను", "payment": f"{new} రూపాయలు వచ్చాయి"},
             }
-            prefix = "असल" if lang == "hi" else "నిజానికి"
+            correction_words["en"] = {"quantity": f"{new} pieces", "rate": f"rate {new} rupees",
+                                      "handover": f"{new} pieces delivered", "payment": f"{new} rupees received"}
+            prefix = {"hi": "असल", "te": "నిజానికి", "en": "actually"}[lang]
             return turn(f"{prefix} {correction_words[lang][candidates[0]]}", lang, dialog, summary, today, method)
 
-    role_words = ({"रजिस्टर": "register", "रजिस्‍टर": "register", "ठेकेदार": "contractor", "कामगार": "worker"} if lang == "hi" else
-                  {"రిజిస్టర్": "register", "పుస్తకం": "register", "కాంట్రాక్టర్": "contractor", "పనివారు": "worker", "పనివారి": "worker"})
+    role_words = {
+        "hi": {"रजिस्टर": "register", "रजिस्‍टर": "register", "ठेकेदार": "contractor", "कामगार": "worker"},
+        "te": {"రిజిస్టర్": "register", "పుస్తకం": "register", "కాంట్రాక్టర్": "contractor", "పనివారు": "worker", "పనివారి": "worker"},
+        "en": {"register": "register", "contractor": "contractor", "worker": "worker"},
+    }[lang]
     named_role = next((value for word, value in role_words.items() if word in words), None)
     if named_role and not mode and not cues & {"query", "fix", "handover", "payment", "accepted", "deduction", "quantity"}:
         return (*begin(named_role, dialog, summary), [])
     if dialog.get("proposal_id"):
         if allow_agreement and (yes := agreement(" ".join(words), lang)) is not None:
+            if not yes and mode == "job" and dialog.get("lifecycle") and not dialog.get("draft_correction"):
+                return (*voice_back(dialog, summary), [])
             return answer(dialog, yes)
         if mode in {"undo", "payment_date"} or dialog.get("draft_correction") or dialog.get("resume_after_saved") or not cues & {"fix", "none"}:
             return dialog, retry_prompt("confirm_retry", dialog), []
         dialog = {key: value for key, value in dialog.items() if key not in {"proposal_id", "changes", "readback"}}
 
-    balance_question = bool(words & {"कितना", "कितने", "कितनी", "क्यों", "समझाइए", "ఎంత", "ఎన్ని", "ఎందుకు", "వివరించండి"})
+    balance_question = bool(words & {"कितना", "कितने", "कितनी", "क्यों", "समझाइए", "ఎంత", "ఎన్ని", "ఎందుకు", "వివరించండి", "why", "how", "explain"})
     if not mode and "query" in cues and (balance_question or not cues & {
         "fix", "agreement", "deduction", "accepted", "handover", "payment", "rate"
     }):
-        slip = bool(words & ({"पर्ची", "पर्चा"} if lang == "hi" else {"చీటీ", "చిట్టీ"}))
+        slip = bool(words & {"hi": {"पर्ची", "पर्चा"}, "te": {"చీటీ", "చిట్టీ"}, "en": {"statement", "slip"}}[lang])
         return (*begin("slip" if slip and summary["terms"] else "summary", dialog, summary), [])
     if not mode:
         correction = "fix" in cues
         count_step = guided_count(role, summary)
         if count_step and not words:
             return dialog, strings(lambda local: phrase("repeat_count", local, prompt=phrase(count_step[1], local))), []
-        if ("agreement" in cues or "disputed" in cues or correction) and "deduction" in cues and role == "worker":
+        if lang == "en" and not summary["terms"] and "handover" in cues and "quantity" in cues:
+            mode = "job"
+        elif ("agreement" in cues or "disputed" in cues or correction) and "deduction" in cues and role == "worker":
             mode = "review"
         elif cues & {"accepted", "pending", "disputed"}:
             mode = "assessment"
@@ -693,7 +824,7 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
             mode = "job"
         else:
             return dialog, prompt("ready" if summary["terms"] else "welcome"), []
-        new_batch = mode == "job" and (not summary["terms"] or bool(words & {"नया", "नई", "కొత్త"}) and not correction)
+        new_batch = mode == "job" and (not summary["terms"] or bool(words & {"नया", "नई", "కొత్త", "new"}) and not correction)
         if mode != "job" and not summary["terms"]:
             return dialog, prompt("welcome"), []
         if mode in CONTRACTOR_MODES and role == "worker":
@@ -711,6 +842,8 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
         dialog = _state(mode, role, old, new_batch=new_batch, correction=correction)
 
     cues, incoming, issues, _ = extract(text, lang, mode, ask, today)
+    if lang == "en" and mode == "job" and dialog["new_batch"] and not dialog.get("lifecycle") and "handover" in cues and "quantity" in incoming:
+        dialog = {**dialog, "completed_work": True}
     if dialog.get("editing_job_field"):
         incoming = {key: value for key, value in incoming.items() if key == ask}
         issues = {key for key in issues if key == ask}
@@ -746,6 +879,8 @@ def turn(text, lang, dialog, summary, today, method, *, allow_agreement=True):
     targets = list(REQUIRED[mode])
     if mode == "job" and not dialog["correction"]:
         targets += ["due", "description"]
+        if dialog["new_batch"]:
+            targets.append("contractor_name")
     elif mode == "job" and ("due" in issues or ask == "due"):
         targets.append("due")
     elif mode == "assessment" and "deduction" in cues and "deduction" not in fields:

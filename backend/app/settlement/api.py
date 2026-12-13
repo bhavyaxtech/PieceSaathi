@@ -6,14 +6,14 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from ..nlu.lang import Lang
+from ..nlu.lang import RegisterLang
 from . import service, store
 
 router = APIRouter(prefix="/settlement")
 
 
 class Start(BaseModel):
-    lang: Lang
+    lang: RegisterLang
 
 
 class LanguageChange(Start):
@@ -22,7 +22,8 @@ class LanguageChange(Start):
 
 class Action(BaseModel):
     revision: int = Field(ge=0)
-    command: Literal["new", "job", "handover", "assessment", "deduction", "review", "payment", "worker", "contractor", "register", "summary", "slip", "cancel", "select", "edit_quantity", "edit_rate", "undo", "reminders", "voice_help"]
+    command: Literal["new", "new_work", "open_contractor", "job", "handover", "assessment", "deduction", "review", "payment", "worker", "contractor", "register", "summary", "slip", "cancel", "select", "edit_quantity", "edit_rate", "edit_contractor_name", "undo", "reminders", "voice_help",
+                     "workflow_new", "workflow_open", "workflow_next", "workflow_step", "workflow_pause", "workflow_back", "spell_contractor", "repeat_contractor"]
     batch: str | None = None
 
 
@@ -83,7 +84,7 @@ def confirm(body: Confirmation, authorization: str | None = Header(None)):
 @router.post("/turn")
 async def turn(request: Request, authorization: str | None = Header(None), x_time_zone: str | None = Header(None)):
     token = _token(authorization)
-    async with request.form(max_files=1, max_fields=3) as form:
+    async with request.form(max_files=1, max_fields=4) as form:
         revision = form.get("revision")
         if not isinstance(revision, str) or not revision.isascii() or not revision.isdecimal() or len(revision) > 15:
             raise HTTPException(422, "A valid revision is required")
@@ -96,11 +97,11 @@ async def turn(request: Request, authorization: str | None = Header(None), x_tim
             audio = await value.read(2_000_001)
             if len(audio) > 2_000_000:
                 raise HTTPException(413, "The recording is too large")
-            return await run_in_threadpool(service.turn, token, int(revision), audio=audio, timezone_name=x_time_zone, guided=form.get("guided") == "1")
+            return await run_in_threadpool(service.turn, token, int(revision), audio=audio, timezone_name=x_time_zone, guided=form.get("guided") == "1", lifecycle=form.get("lifecycle") == "1")
         if field == "text" and isinstance(value, str) and len(value) <= 300:
-            return await run_in_threadpool(service.turn, token, int(revision), text=value, timezone_name=x_time_zone, guided=form.get("guided") == "1")
+            return await run_in_threadpool(service.turn, token, int(revision), text=value, timezone_name=x_time_zone, guided=form.get("guided") == "1", lifecycle=form.get("lifecycle") == "1")
         if field == "sample" and value == "1":
-            return await run_in_threadpool(service.turn, token, int(revision), sample=True, timezone_name=x_time_zone, guided=form.get("guided") == "1")
+            return await run_in_threadpool(service.turn, token, int(revision), sample=True, timezone_name=x_time_zone, guided=form.get("guided") == "1", lifecycle=form.get("lifecycle") == "1")
         raise HTTPException(422, "Invalid speech input")
 
 

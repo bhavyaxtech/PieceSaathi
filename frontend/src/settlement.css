@@ -79,11 +79,14 @@ button.ps-example { grid-template-columns: auto 1fr; align-items: center; gap: .
 .ps-fallback form { display: flex; gap: .45rem; margin-top: .5rem; }
 .ps-fallback input { min-width: 0; flex: 1; padding: .55rem .65rem; border: 0; border-radius: .45rem; }
 .ps-fallback form button { border: 0; border-radius: .45rem; padding: .4rem .55rem; color: var(--ps-green); }
+.ps-payment-form { display: flex; align-items: end; flex-wrap: wrap; gap: .45rem; }
+.ps-payment-form label { display: grid; gap: .35rem; min-width: 0; flex: 1; }
+.ps-payment-form button { align-self: end; padding: .55rem; border: 0; border-radius: .45rem; color: var(--ps-green); }
 
 .ps-event-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; }
 .ps-card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; }
 .ps-shell .ps-saved-toggle { background: #e5ecde; border-color: #a4b5a6; font-weight: 700; }
-.ps-tools-title p { color: var(--ps-muted); }
+.ps-tools-title p { color: var(--ps-muted); overflow-wrap: anywhere; }
 .ps-actions, .ps-roles { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
 .ps-tools .ps-actions, .ps-roles { margin-top: .85rem; }
 .ps-more-actions { margin-top: .75rem; color: var(--ps-green); }
@@ -99,6 +102,8 @@ button.ps-example { grid-template-columns: auto 1fr; align-items: center; gap: .
 .ps-paper dt small, .ps-paper dd small, .ps-history small { color: var(--ps-muted); }
 .ps-paper dd { text-align: end; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ps-paper .ps-line-strong { color: var(--ps-green); font-weight: 700; }
+.ps-paper .ps-work-gap { align-items: start; }
+.ps-work-gap dt small { margin-top: .2rem; font-weight: 400; }
 .ps-record-grid dd { flex-shrink: 0; white-space: nowrap; overflow-wrap: normal; }
 .ps-record-grid dd small { display: block; }
 .ps-paper dd .ps-status { margin-top: .15rem; }
@@ -110,6 +115,14 @@ button.ps-example { grid-template-columns: auto 1fr; align-items: center; gap: .
 .ps-history del { color: var(--ps-muted); }
 .ps-batch-list { padding: .65rem 0 0; display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; }
 .ps-batch-list button[aria-current="true"] { background: #e5ecde; font-weight: 700; opacity: 1; }
+.ps-contractor-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; }
+.ps-contractor-filter select { min-height: 2.6rem; max-width: 100%; padding: .35rem .5rem; border: 1px solid var(--ps-border); border-radius: .55rem; background: var(--ps-paper); color: var(--ps-green); font: inherit; }
+.ps-saved-list li { min-width: 0; max-width: 100%; }
+.ps-shell .ps-saved-list .ps-action { display: grid; max-width: 100%; text-align: start; overflow-wrap: anywhere; }
+.ps-contractors-total { display: flex; justify-content: space-between; gap: .75rem; margin-top: .75rem !important; }
+.ps-contractor-list { display: grid; gap: .85rem; list-style: none; padding: .85rem 0 0; }
+.ps-contractor-list > li { padding: .75rem; border: 1px solid var(--ps-border); border-radius: .65rem; overflow-wrap: anywhere; }
+.ps-shell .ps-contractor-list button[aria-pressed="true"] { background: #e5ecde; border-color: #a4b5a6; }
 .ps-count-check { margin-block: 0 !important; }
 .ps-count-check p { margin-top: .3rem; }
 .ps-slip-main { max-width: 900px; }
@@ -137,3 +150,36 @@ button.ps-example { grid-template-columns: auto 1fr; align-items: center; gap: .
 
 .ps-shell .ps-share-work { gap: .35rem; }
 .ps-statement-text { width: 100%; box-sizing: border-box; font: inherit; }
+
+/* The register starts with work shortcuts and the next conversational prompt. */
+.ps-home { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; padding: 1rem 1.2rem; border: 1px solid var(--ps-border); border-radius: 1.1rem; background: #edf0e5; }
+.ps-home-links { display: flex; flex-wrap: wrap; gap: .55rem; }
+.ps-home-links .ps-action { min-height: 2.85rem; font-weight: 650; }
+.ps-home-balance { display: grid; color: var(--ps-green); }
+.ps-home-balance span { font-size: .9rem; font-weight: 650; }
+.ps-home-balance strong { font-size: clamp(1.5rem, 3vw, 2rem); font-variant-numeric: tabular-nums; }
+.ps-voice .ps-readback { background: #ffffff0f; }
+.ps-voice .ps-readback p { font-size: 1.13rem; line-height: 1.6; }
+.ps-transcript { margin-top: .7rem !important; padding: .55rem .7rem; border-left: 2px solid #f2cd8e; color: #f1f4e9; overflow-wrap: anywhere; }
+.ps-statement-link { display: inline-flex; min-height: 2.75rem; align-items: center; padding: .4rem .72rem; border-radius: .55rem; background: #f4d591; color: #213b2e; text-decoration: none; font-weight: 700 !important; }
+.ps-shell .ps-progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .42rem; padding: 0; margin-top: 1rem; list-style: none; }
+.ps-progress-step { display: flex; gap: .45rem; text-align: start; align-items: center; width: 100%; min-height: 2.8rem; padding: .45rem; border: 1px solid #e1e5d9; border-radius: .65rem; background: #f7f7ef; color: var(--ps-green); font-size: .88rem !important; }
+.ps-progress-step span { display: grid; place-items: center; flex: 0 0 1.35rem; height: 1.35rem; border-radius: 50%; background: #e7ecde; font-size: .75rem; }
+.ps-progress-step[data-done="true"] { color: #315e46; }
+.ps-progress-step[aria-current="step"] { border-color: #739682; background: #eaf0e4; font-weight: 700; opacity: 1; }
+.ps-shell .ps-progress-step[data-done="true"]:disabled { opacity: .84; }
+.ps-work-status-settled { color: #26533b; background: #e8efdf; }
+.ps-work-status-assigned, .ps-work-status-in_progress { color: #3b5749; background: #edf1e5; }
+.ps-settlement-hero { display: grid; gap: .25rem; padding: .9rem 1rem; border-radius: .75rem; background: #e8efe2; color: #224637; }
+.ps-settlement-hero strong { font-size: clamp(1.65rem, 4vw, 2.55rem); font-variant-numeric: tabular-nums; }
+.ps-paper .ps-settlement-balances { margin-bottom: .8rem; }
+.ps-account-details[open] > .ps-record-grid, .ps-account-details[open] > .ps-history { margin-top: 1rem; }
+@media (min-width: 650px) {
+  .ps-shell .ps-progress { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 450px) {
+  .ps-home { align-items: stretch; padding: .8rem; }
+  .ps-home-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .ps-home-links .ps-primary { grid-column: 1 / -1; }
+  .ps-home-links .ps-action { justify-content: center; text-align: center; }
+}

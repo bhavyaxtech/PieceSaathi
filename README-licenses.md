@@ -1,5 +1,8 @@
 # Third-party attributions
 
+- **Vosk Indian English model `vosk-model-small-en-in-0.4`** is published by Alphacephei under Apache 2.0. [Vosk models](https://alphacephei.com/vosk/models) · [Bundled license](models/vosk-model-small-en-in-0.4.LICENSE).
+- **Piper Indian English voice `en_IN-spicor`** is published by NavGurukul under AGPL-3.0. [Upstream model and source links](https://huggingface.co/navgurukul-ai-labs/text-to-speech-en-IN-piper/tree/a4ff93ef95684b5dafc3800b99fb78a6b4c30235) · [Bundled model card](models/piper/en_IN-spicor.MODEL_CARD) · [License](models/piper/en_IN-spicor.LICENSE).
+
 - **Vosk Hindi model `vosk-model-small-hi-0.22`** is from Alphacephei and is licensed under Apache 2.0. The README inside the bundled ZIP lists recognition benchmarks. Alphacephei lists the license on its [Vosk models page](https://alphacephei.com/vosk/models).
 - **Vosk Telugu model `vosk-model-small-te-0.42`** is published by Alphacephei under Apache 2.0. [Vosk models](https://alphacephei.com/vosk/models) · [Bundled licence](models/vosk-model-small-te-0.42.LICENSE)
 - **Piper Hindi voice `hi_IN-pratham-medium`** was trained by [PravalX](https://github.com/PravalX) and comes from `rhasspy/piper-voices`. Its [MODEL_CARD](https://huggingface.co/rhasspy/piper-voices/blob/main/hi/hi_IN/pratham/medium/MODEL_CARD) lists the dataset license as [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).

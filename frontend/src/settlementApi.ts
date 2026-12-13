@@ -1,22 +1,34 @@
-import type { Lang } from "./i18n";
+import type { Lang as DemoLang } from "./i18n";
+
+export type Lang = DemoLang | "en";
 
 export type Role = "worker" | "contractor" | "register";
 export type GuideStep = "job" | "handover" | "assessment" | "summary";
-export type Command = Role | "new" | "job" | "handover" | "assessment" | "deduction" | "review" | "payment" | "summary" | "slip" | "cancel" | "select" | "edit_quantity" | "edit_rate" | "undo" | "reminders" | "voice_help";
+export type WorkflowStep = "contractor" | "job" | "handover" | "assessment" | "deduction" | "payment" | "summary" | "slip";
+export type WorkStatus = "assigned" | "in_progress" | "handed_over" | "awaiting_acceptance" | "payment_pending" | "settled";
+export type Command = "spell_contractor" | "repeat_contractor" | "workflow_new" | "workflow_open" | "workflow_next" | "workflow_step" | "workflow_pause" | "workflow_back" | Role | "new" | "new_work" | "open_contractor" | "job" | "handover" | "assessment" | "deduction" | "review" | "payment" | "summary" | "slip" | "cancel" | "select" | "edit_quantity" | "edit_rate" | "edit_contractor_name" | "undo" | "reminders" | "voice_help";
 export type Batch = {
-  id: string; number: number; created_at: string; contractor_name: string | null; payment_due: string | null;
+  id: string; number: number; created_at: string; contractor_name: string | null; contractor_id: string | null; payment_due: string | null;
+  contractor_name_en?: string | null;
   reminder?: { status: "paid" | "overdue" | "due_today" | "upcoming"; partial: boolean; balance: number } | null;
 };
-export type Reply = Record<Lang | "en", string> & { destination?: "slip" | null; show_cards?: boolean; statement_mode?: "preview" | "share" };
+export type Contractor = {
+  id: string; name: string; identifier: string; display_name: string; job_count: number;
+  display_name_en?: string;
+  completed: number; received: number; outstanding: number; incomplete: number;
+};
+export type Reply = Record<Lang | "en", string> & { destination?: "slip" | null; show_cards?: boolean; statement_mode?: "preview" | "share"; contractor_scope?: string };
 export type LedgerEvent = {
   id: string; kind: string; role: Role; input_method: string; created_at: string; replaces: string | null;
   data: Record<string, string | number | null>;
+  description_en?: string;
 };
 export type Summary = {
-  payment_summary: Record<"completed" | "accepted" | "received" | "deductions" | "net" | "balance" | "excess" | "pending" | "disputed_work" | "disputed_deduction" | "work_difference" | "completed_balance" | "unclassified_value" | "balance_difference" | "piece_difference", number | null>;
+  payment_summary: Record<"completed" | "accepted" | "received" | "deductions" | "net" | "balance" | "excess" | "worker_excess" | "pending" | "disputed_work" | "disputed_deduction" | "work_difference" | "completed_balance" | "unclassified_value" | "balance_difference" | "piece_difference", number | null>;
   terms: { quantity?: number; rate_paise?: number; description?: string | null; due?: string | null };
-  handover: number | null; accepted: number | null; pending: number | null; disputed: number | null;
-  deduction_paise: number | null; deduction_status: "open" | "agreed" | "disputed";
+  description_en?: string;
+  completed: number | null; handover: number | null; accepted: number | null; pending: number | null; disputed: number | null;
+  deduction_paise: number | null; deduction_reason: string | null; deduction_status: "open" | "agreed" | "disputed";
   assessment_role: Role | null; deduction_role: Role | null;
   expected_paise: number | null; accepted_paise: number | null; pending_paise: number | null;
   disputed_paise: number | null; contractor_net_paise: number | null; received_paise: number | null;
@@ -24,10 +36,18 @@ export type Summary = {
   count_check: { basis: "assignment" | "handover"; recorded: number; reported: number } | null;
 };
 export type SettlementState = {
-  batch: Batch | null; batches: Batch[]; lang: Lang; revision: number; reply: Reply;
+  batch: Batch | null; batches: Batch[]; contractors: Contractor[]; lang: Lang; revision: number; reply: Reply;
   new_job_draft?: { quantity: number | null; rate_paise: number | null; due: string | null };
+  workflow: { current: WorkflowStep; next: WorkflowStep; done: WorkflowStep[]; status: WorkStatus | null; active: boolean; paused: boolean };
+  outstanding_total: number;
   guide: GuideStep; example: string | null; heard?: string | null; summary: Summary;
-  dialog: { role: Role; ask: string | null; mode: string | null; proposal_id: string | null };
+  dialog: {
+    role: Role; ask: string | null; mode: string | null; proposal_id: string | null;
+    capturing_name?: boolean; recognized_name?: string; spelled_name?: string;
+    registering_contractor?: boolean; confirming_contractor?: boolean; existing_contractor_choice?: boolean;
+    contractor_options?: { id: string; label: string }[];
+    payment_cards?: { id: string; number: number }[];
+  };
 };
 export type Slip = { batch: Batch; summary: Summary; lang: Lang; generated_at: string; revision: number; readback: Reply };
 
@@ -79,6 +99,7 @@ export const settlement = {
   turn: (token: string, revision: number, input: Blob | string | null, guided = false) => {
     const form = new FormData();
     form.set("revision", String(revision));
+    form.set("lifecycle", "1");
     if (guided) form.set("guided", "1");
     if (input instanceof Blob) form.set("audio", input, "utterance");
     else if (input === null) form.set("sample", "1");

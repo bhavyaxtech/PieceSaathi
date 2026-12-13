@@ -33,8 +33,16 @@ export function useSettlementAudio() {
       const audio = new Audio(url);
       clip.current = { audio, url };
       let completed = false;
-      audio.onended = () => { completed = true; stop(); };
-      audio.onerror = () => { stop(); setError(true); };
+      audio.onended = () => {
+        if (current !== generation.current) return;
+        completed = true;
+        stop();
+      };
+      audio.onerror = () => {
+        if (current !== generation.current) return;
+        stop();
+        setError(true);
+      };
       const ended = new Promise<void>(resolve => { finishPlayback.current = resolve; });
       await audio.play();
       if (current === generation.current) setPending(false);

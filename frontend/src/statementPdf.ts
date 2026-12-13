@@ -1,4 +1,4 @@
-import type { Lang } from "./i18n";
+import type { Lang } from "./settlementApi";
 
 const encoder = new TextEncoder();
 const width = 595;
@@ -61,7 +61,7 @@ function wrap(context: CanvasRenderingContext2D, line: string): string[] {
 }
 
 export async function statementPdf(statement: string, lang: Lang): Promise<Blob> {
-  const font = lang === "te" ? '"Noto Sans Telugu"' : '"Mukta"';
+  const font = { te: '"Noto Sans Telugu"', hi: '"Mukta"', en: "Arial" }[lang];
   await document.fonts.load(`15px ${font}`, statement);
   const canvas = document.createElement("canvas");
   canvas.width = width * 2;

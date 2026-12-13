@@ -1,19 +1,23 @@
 import os
 from pathlib import Path
 
-from .nlu.lang import Lang
+from .nlu.lang import Lang, RegisterLang
 
 STATIC_DIR = Path("/app/static")
 SAMPLES_DIR = Path(__file__).resolve().parents[2] / "assets" / "samples"
 
 
-def vosk_model_dir(lang: Lang = "hi") -> Path:
+def vosk_model_dir(lang: RegisterLang = "hi") -> Path:
+    if lang == "en":
+        return Path("/models/vosk-model-small-en-in-0.4")
     if lang == "te":
         return Path("/models/vosk-model-small-te-0.42")
     return Path(os.getenv("VOSK_MODEL_DIR") or "/models/vosk-model-small-hi-0.22")
 
 
-def piper_voice_path(lang: Lang = "hi") -> Path:
+def piper_voice_path(lang: RegisterLang = "hi") -> Path:
+    if lang == "en":
+        return Path("/models/piper/en_IN-spicor.onnx")
     if lang == "te":
         return Path("/models/piper/te_IN-padmavathi-medium.onnx")
     return Path(os.getenv("PIPER_VOICE") or "/models/piper/hi_IN-pratham-medium.onnx")

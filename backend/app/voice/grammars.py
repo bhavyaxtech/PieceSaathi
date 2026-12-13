@@ -2,7 +2,7 @@ import json
 import logging
 from collections.abc import Callable
 
-from ..nlu.lang import Lang, get_pack
+from ..nlu.lang import RegisterLang as Lang, get_pack
 from ..nlu.lang.hi import DAYS, DOMAIN, GRAMMARS, NUM, RUPEES, YESNO
 from ..settlement.language import step_vocabulary
 

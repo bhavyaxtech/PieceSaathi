@@ -24,6 +24,7 @@ RUN --mount=type=bind,source=.,target=/build-context \
     fi && \
     python -m zipfile -e /build-context/models/vosk-model-small-hi-0.22.zip /models && \
     python -m zipfile -e /build-context/models/vosk-model-small-te-0.42.zip /models && \
+    python -m zipfile -e /build-context/models/vosk-model-small-en-in-0.4.zip /models && \
     python scripts/make_samples.py
 VOLUME ["/data"]
 EXPOSE 3000

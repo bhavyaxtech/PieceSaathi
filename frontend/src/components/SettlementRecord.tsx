@@ -1,4 +1,4 @@
-import type { Lang } from "../i18n";
+import type { Lang } from "../settlementApi";
 import { roleSource, say, type SettlementCopy } from "../settlementCopy";
 import type { LedgerEvent, SettlementState, Summary } from "../settlementApi";
 
@@ -7,7 +7,7 @@ export function amount(value: number | null | undefined): string {
 }
 
 export function localDate(value: string, lang: Lang, time = false): string {
-  return new Intl.DateTimeFormat(lang === "hi" ? "hi-IN" : "te-IN", {
+  return new Intl.DateTimeFormat(`${lang}-IN`, {
     dateStyle: "medium", ...(time ? { timeStyle: "short", hourCycle: "h23" } : {}), timeZone: "Asia/Kolkata",
   }).format(new Date(value));
 }
@@ -21,6 +21,11 @@ export function RecordTotals({ summary: s, lang, draft }: {
   const money = (value: number | null | undefined) => value == null ? say(lang, "unknown") : amount(value);
   const state = s.deduction_status === "disputed" ? "disputedStatus" : s.deduction_status;
   const check = s.count_check;
+  const gapBreakdown = [
+    { label: "pending", pieces: s.pending, value: p.pending },
+    { label: "disputed", pieces: s.disputed, value: p.disputed_work },
+    { label: "unclassifiedValue", pieces: s.unclassified, value: p.unclassified_value },
+  ] as const;
 
   return <div className="ps-record-grid">
     <section className="ps-paper">
@@ -30,6 +35,7 @@ export function RecordTotals({ summary: s, lang, draft }: {
         <div><dt>{say(lang, "rate")}</dt><dd>{money(draft ? draft.rate_paise ?? 0 : s.terms.rate_paise)}</dd></div>
         <div><dt>{say(lang, "due")}</dt><dd>{due ? localDate(due, lang) : say(lang, draft ? "dueNotSet" : "unknown")}</dd></div>
         <div><dt>{say(lang, "completedValue")}</dt><dd>{money(draft ? 0 : p.completed)}</dd></div>
+        <div><dt>{say(lang, "completedPieces")}</dt><dd>{count(draft ? 0 : s.completed)}</dd></div>
         <div><dt>{say(lang, "delivered")}</dt><dd>{count(draft ? 0 : s.handover)}</dd></div>
         <div><dt>{say(lang, "received")}</dt><dd>{money(p.received)}</dd></div>
         <div><dt>{say(lang, "agreedDeductions")}</dt><dd>{money(p.deductions)}</dd></div>
@@ -37,6 +43,7 @@ export function RecordTotals({ summary: s, lang, draft }: {
           <dt>{say(lang, "completedBalance")}<small>{say(lang, draft ? "draftJobValues" : p.completed_balance == null ? "missingWorkerBalance" : "workerRecord")}</small></dt>
           <dd>{money(draft ? 0 : p.completed_balance)}</dd>
         </div>
+        {!!p.worker_excess && <div><dt>{say(lang, "workerExcessPay")}</dt><dd>{money(p.worker_excess)}</dd></div>}
       </dl>
     </section>
 
@@ -61,8 +68,18 @@ export function RecordTotals({ summary: s, lang, draft }: {
           <div className="ps-line-strong"><dt>{say(lang, "payableBalance")}</dt><dd>{money(p.balance)}</dd></div>
         </>}
         {!!p.excess && <div><dt>{say(lang, "excessPay")}</dt><dd>{money(p.excess)}</dd></div>}
-        {p.piece_difference != null && <div><dt>{say(lang, "accountGap")}</dt>
-          <dd>{p.piece_difference}{p.work_difference != null && <> · {money(p.work_difference)}</>}</dd></div>}
+        {p.piece_difference != null && <div className="ps-line-strong ps-work-gap">
+          <dt>{say(lang, "accountGap")}
+            <small>{say(lang, "gapEquation")
+              .replace("{handedOver}", String(count(s.handover)))
+              .replace("{accepted}", String(count(s.accepted)))}</small>
+            {!check && gapBreakdown.map(({ label, pieces, value }) => !!pieces && <small key={label}>
+              {say(lang, label)}: {pieces}
+              {value != null && s.terms.rate_paise != null && <> × {money(s.terms.rate_paise)} = {money(value)}</>}
+            </small>)}
+          </dt>
+          <dd>{p.piece_difference}{p.work_difference != null && <> · {money(p.work_difference)}</>}</dd>
+        </div>}
         {p.balance_difference != null && p.balance_difference !== p.work_difference &&
           <div><dt>{say(lang, "balanceDifference")}</dt><dd>{money(p.balance_difference)}</dd></div>}
         {!!s.unclassified && <div><dt>{say(lang, "unclassifiedValue")}</dt><dd>{s.unclassified}
@@ -78,17 +95,19 @@ export function RecordTotals({ summary: s, lang, draft }: {
   </div>;
 }
 
-const eventLabels: Record<string, SettlementCopy> = { job: "job", handover: "handover", assessment: "assessment", deduction: "deduction", review: "review", payment: "received" };
+const eventLabels: Record<string, SettlementCopy> = { job: "job", handover: "handover", assessment: "assessment", deduction: "deduction", review: "review", payment: "received", payment_check: "noPaymentYet" };
 const fieldLabels: Record<string, SettlementCopy> = {
-  quantity: "terms", rate_paise: "rate", due: "due", description: "job", delivered: "delivered",
+  quantity: "terms", rate_paise: "rate", due: "due", description: "job", delivered: "delivered", completed: "completedPieces", reason: "deductionReason", deduction_decision: "review",
   accepted: "accepted", pending: "pending", disputed: "disputed", deduction_paise: "deduction", payment_paise: "received", status: "review",
 };
 
-function valueText(value: string | number | null | undefined, key: string, lang: Lang) {
+function valueText(event: LedgerEvent | undefined, key: string, lang: Lang) {
+  const value = event?.data[key];
   if (value == null) return say(lang, "unknown");
+  if (key === "description" && lang === "en") return event?.description_en ?? value;
   if (key.endsWith("_paise") && typeof value === "number") return amount(value);
   if (key === "due" && typeof value === "string") return localDate(value, lang);
-  if (key === "status") return say(lang, value === "disputed" ? "disputedStatus" : value === "agreed" ? "agreed" : "open");
+  if (key === "status" || key === "deduction_decision") return say(lang, value === "disputed" ? "disputedStatus" : value === "agreed" ? "agreed" : "open");
   return value;
 }
 
@@ -101,7 +120,7 @@ export function EventHistory({ events, lang }: { events: LedgerEvent[]; lang: La
         <div className="ps-event-title"><strong>{say(lang, eventLabels[event.kind])}</strong>{prior && <span className="ps-status">{say(lang, "corrected")}</span>}</div>
         <small>{localDate(event.created_at, lang, true)} · {say(lang, roleSource(event.role))}</small>
         <ul>{Object.entries(event.data).filter(([key, val]) => key in fieldLabels && (val != null || prior?.data[key] != null)).map(([key, val]) =>
-          <li key={key}>{say(lang, fieldLabels[key])}: {prior && prior.data[key] !== val && <><del>{valueText(prior.data[key], key, lang)}</del> → </>}{valueText(val, key, lang)}</li>)}</ul>
+          <li key={key}>{say(lang, fieldLabels[key])}: {prior && prior.data[key] !== val && <><del>{valueText(prior, key, lang)}</del> → </>}{valueText(event, key, lang)}</li>)}</ul>
       </li>;
     })}</ol>
   </section>;

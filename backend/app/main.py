@@ -8,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import config
 from .api import router
-from .nlu.lang import Lang
+from .nlu.lang import RegisterLang
 from .settlement.api import router as settlement_router
 from .voice import stt, tts
 from .voice.samples import sample_wav_path
@@ -22,7 +22,7 @@ _FRONTEND_MISSING = (
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger = logging.getLogger("uvicorn.error")
-    languages: tuple[Lang, ...] = ("hi", "te")
+    languages: tuple[RegisterLang, ...] = ("hi", "te", "en")
     for lang in languages:
         stt_ready = await run_in_threadpool(stt.is_available, lang)
         engine = await run_in_threadpool(tts.active_engine, lang)
@@ -48,13 +48,14 @@ def create_app() -> FastAPI:
         if path == "api" or path.startswith("api/"):
             raise HTTPException(404)
         static_dir = config.STATIC_DIR.resolve()
-        asset = (static_dir / path).resolve()
-        if asset.is_relative_to(static_dir) and asset.is_file():
-            return FileResponse(asset)
         index = static_dir / "index.html"
+        asset = (static_dir / path).resolve()
+        if asset != index and asset.is_relative_to(static_dir) and asset.is_file():
+            return FileResponse(asset)
+        headers = {"Cache-Control": "no-store"}
         if index.is_file():
-            return FileResponse(index, media_type="text/html")
-        return HTMLResponse(_FRONTEND_MISSING)
+            return FileResponse(index, media_type="text/html", headers=headers)
+        return HTMLResponse(_FRONTEND_MISSING, headers=headers)
 
     return app
 

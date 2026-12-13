@@ -5,6 +5,18 @@ from ..nlu.lang import get_pack
 from ..nlu.numbers import numbers_in, parse_number, spoken
 
 TERMS = {
+    "en": {
+        "quantity": "piece pieces units items", "rate": "per each rate", "money": "rupees rupee rs",
+        "job": "work job assignment order assigned received", "handover": "completed finished handed delivered submitted",
+        "accepted": "accepted approved counted", "pending": "pending waiting", "disputed": "disputed rejected",
+        "deduction": "deducted deduction deductions withheld", "payment": "paid payment received",
+        "fix": "actually correct correction change wrong", "query": "how why explain show balance outstanding difference owed",
+        "agreement": "agree agreed", "skip": "skip", "cancel": "cancel discard",
+        "zero": "zero", "all": "all everything", "label": "description called", "due": "due date",
+        "unsupported_number": "half quarter decimal minus negative", "noise": "a an the i my me only please",
+        "today": "today", "tomorrow": "tomorrow", "none": "no not nope", "yes": "yes yeah confirm okay ok",
+        "descriptions": "embroidery stitching sleeves buttons shirts bags tailoring sewing",
+    },
     "hi": {
         "quantity": "पीस पीसों नग टुकड़े", "rate": "प्रति हर दर रेट हिसाब", "money": "रुपये रूपये रुपया रुपए रुपयों",
         "job": "काम ऑर्डर मिला बनाना बनाने", "handover": "दिए सौंपे सौंपा दिएहैं जमा पहुंचाए",
@@ -35,12 +47,17 @@ TERMS = {
     },
 }
 SPOKEN_LABELS = {
+    "en": {"new work": "new", "new job": "new", "contractor account": "contractor",
+           "from the register": "register", "worker account": "worker", "explain settlement": "summary",
+           "settlement slip": "slip", "share statement": "slip"},
     "hi": {"नया काम": "new", "नई पर्ची": "new", "पर्ची साझा करें": "slip", "हिसाब सुनाएँ": "summary", "हिसाब की पर्ची": "slip", "ठेकेदार बोल रहे हैं": "contractor",
            "मैं ठेकेदार का रजिस्टर पढ़ रही हूँ": "register", "कामगार का हिसाब": "worker"},
     "te": {"కొత్త పని": "new", "కొత్త": "new", "కొత్త చీటీ": "new", "చీటీ పంచుకోండి": "slip", "లెక్క వివరించండి": "summary", "లెక్కల చీటీ": "slip", "కాంట్రాక్టర్ చెప్తున్నారు": "contractor",
            "రిజిస్టర్ చూసి చెప్తున్నాను": "register", "కాంట్రాక్టర్ పుస్తకం చూసి చెప్తున్నాను": "register", "పనివారి లెక్క": "worker"},
 }
 STATEMENT_COMMANDS = {
+    "en": {"preview": {"read statement", "read the statement"}, "share": {"share statement", "open whatsapp", "open whats app"},
+           "back": {"back", "go back"}, "cancel": {"no", "cancel"}},
     "hi": {
         "preview": {"पर्ची सुनाओ", "पर्ची सुनाइए"},
         "share": {"व्हाट्सएप खोलो", "व्हाट्सएप खोलिए", "व्हाट्सऐप खोलो", "व्हाट्सऐप खोलिए", "मेरा हिसाब भेजिए"},
@@ -56,6 +73,7 @@ STATEMENT_COMMANDS = {
     },
 }
 MONTHS = {
+    "en": "january february march april may june july august september october november december".split(),
     "hi": "जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर".split(),
     "te": "జనవరి ఫిబ్రవరి మార్చి ఏప్రిల్ మే జూన్ జూలై ఆగస్టు సెప్టెంబర్ అక్టోబర్ నవంబర్ డిసెంబర్".split(),
 }
@@ -63,6 +81,12 @@ MONTH_ALIASES = {"फरवरी": 2, "सितम्बर": 9, "अक्त
 
 
 def vocabulary(lang):
+    if lang == "en":
+        return (get_pack(lang).GRAMMARS["IDLE"] | set(MONTHS[lang]) |
+                set("at contractor contractors worker register record new back again number card cards share statement whatsapp "
+                    "much still supposed pay me difference balance finished delivered accepted work due please only got rupees "
+                    "continue later pause resume next unknown correct repeat another no nothing"
+                    .split()) | {word for group in TERMS[lang].values() for word in group.split()})
     extra = {"पर्ची", "पर्चा", "अनजान", "ठेकेदार", "रजिस्टर", "रजिस्‍टर", "कामगार"} if lang == "hi" else {"చీటీ", "చిట్టీ", "కాంట్రాక్టర్", "రిజిస్టర్", "పనివారు", "పుస్తకం"}
     months = set(MONTHS[lang]) | (set(MONTH_ALIASES) if lang == "hi" else set())
     labels = {word for label in SPOKEN_LABELS[lang] for word in label.split()}
@@ -74,6 +98,8 @@ def vocabulary(lang):
     extras |= ({"दर्ज", "करना", "दिखाओ", "दिखाइए", "पुरानी", "पर्चियाँ", "दोहराओ", "दोहराइए", "फिर", "पीछे", "जाना", "बदलना", "पहले", "पूरा"}
                if lang == "hi" else {"నమోదు", "చేయాలి", "చూపించు", "చూపించండి", "చీటీలు", "వెనక్కి", "వెళ్ళాలి", "వెళ్లాలి",
                                     "మళ్ళీ", "మళ్లీ", "మార్చాలి", "ముందు", "చెప్పినది", "చేసిన", "పూర్తి", "కోత", "వినిపించు"})
+    extras |= set(("बाद में जारी रखें आगे फिर रोकें पता अनजान कुछ वजह कारण" if lang == "hi" else
+                   "తర్వాత కొనసాగించు కొనసాగించండి తెలియదు మరో కారణం ఏమీ").split())
     return extras | get_pack(lang).GRAMMARS["IDLE"] | {word for group in TERMS[lang].values() for word in group.split()} | extra | months | labels
 
 
@@ -97,6 +123,10 @@ def step_vocabulary(lang, state):
 def normalize(text, lang):
     text = re.sub(r"(?<=\d)[,৹](?=\d)", "", text)
     text = re.sub(r"[,.!?।;:/–—]", " ", text)
+    if lang == "en":
+        text = text.replace("₹", " ")
+        text = re.sub(r"(?<=[a-zA-Z])-(?=[a-zA-Z])", " ", text)
+        text = re.sub(r"(?<=\d)(?:st|nd|rd|th)\b", "", text, flags=re.IGNORECASE)
     return text.lower().replace("ఈ రోజు", "ఈరోజు").split()
 
 
@@ -182,7 +212,9 @@ def extract(text, lang, mode, ask, today):
         after_candidates = [key for key in status_fields if after & groups[key]]
         before_candidates = [key for key in status_fields if before & groups[key]]
         if mode == "job":
-            if after & groups["money"] or before & groups["rate"] or after & groups["rate"]:
+            if lang == "en" and after & groups["quantity"] and not after & groups["money"]:
+                put("quantity", value)
+            elif after & groups["money"] or before & groups["rate"] or after & groups["rate"] or lang == "en" and before & groups["money"]:
                 put("rate", value)
             elif after & groups["quantity"]:
                 put("quantity", value)
@@ -199,8 +231,16 @@ def extract(text, lang, mode, ask, today):
                 put(before_candidates[0], value)
             elif len(numeric) == 1 and ask in {"accepted", "pending", "disputed", "deduction"} and not after_candidates:
                 put(ask, value)
+        elif lang == "en" and mode == "handover" and len(numeric) > 1 and after & groups["quantity"]:
+            put("delivered", value)
         elif len(numeric) == 1 and mode in {"handover", "deduction", "payment"}:
             put({"handover": "delivered", "deduction": "deduction", "payment": "payment"}[mode], value)
+
+    if lang == "en" and mode == "job" and ask in {None, "quantity"} and len(numeric) == 2:
+        quantity, _, end = numeric[0]
+        rate, start, _ = numeric[1]
+        if "quantity" not in fields and fields.get("rate") == rate and end == start:
+            fields["quantity"] = quantity
 
     for field in issues:
         fields.pop(field, None)
@@ -208,6 +248,11 @@ def extract(text, lang, mode, ask, today):
 
 
 def payment_date(text, lang, today):
+    if lang == "en":
+        if not re.search(r"\b(?:payment (?:due|date)|(?:pay|paid) (?:on|by|tomorrow))\b", text.lower()):
+            return False, None
+        _, fields, issues, _ = extract(text, lang, "job", "due", today)
+        return True, None if issues else fields.get("due")
     words = normalize(text, lang)
     tokens = set(words)
     explicit = " ".join(words).startswith(("भुगतान की तारीख ", "చెల్లింపు తేదీ ", "payment date "))
@@ -244,6 +289,8 @@ def spoken_date(value, lang):
 
 
 def money(paise, lang):
+    if lang == "en":
+        return f"{number(paise // 100, lang)} rupees"
     if lang == "te":
         return get_pack(lang).money(paise // 100)
     return f"{number(paise // 100, lang)} रुपये"

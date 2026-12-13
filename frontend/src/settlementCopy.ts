@@ -1,7 +1,45 @@
 import { useEffect, useState } from "react";
-import type { Lang } from "./i18n";
+import type { Batch, Contractor, Lang, Summary } from "./settlementApi";
 
 export const copies = {
+  spellName: ["Spell name", "नाम की स्पेलिंग", "పేరు స్పెల్లింగ్"],
+  repeatName: ["Say name again", "नाम फिर बोलें", "పేరు మళ్లీ చెప్పండి"],
+  recognisedName: ["Recognised name", "सुना गया नाम", "విన్న పేరు"],
+  spellHint: ["Say letters slowly. You can use Alfa for A or Bravo for B. Say “space” between names.", "अक्षर धीरे बोलें। A के लिए Alfa या B के लिए Bravo कह सकते हैं। नामों के बीच “स्पेस” बोलें।", "అక్షరాలు నెమ్మదిగా చెప్పండి. A కోసం Alfa, B కోసం Bravo అనవచ్చు. పేర్ల మధ్య “స్పేస్” అనండి."],
+  lettersSoFar: ["Letters so far", "अब तक के अक्षर", "ఇప్పటివరకు అక్షరాలు"],
+  finishSpelling: ["Finish spelling", "स्पेलिंग पूरी करें", "స్పెల్లింగ్ పూర్తి చేయండి"],
+  eraseLetter: ["Remove last letter", "आख़िरी अक्षर हटाएँ", "చివరి అక్షరం తీసేయండి"],
+  addSpace: ["Add space", "स्पेस जोड़ें", "స్పేస్ పెట్టండి"],
+
+  identifyContractor: ["Contractor", "ठेकेदार", "కాంట్రాక్టర్"],
+  assignmentStep: ["Assignment", "काम का विवरण", "పని వివరాలు"],
+  handoverStep: ["Completed and handed over", "पूरा और सौंपा गया काम", "పూర్తి, అప్పగింత"],
+  acceptanceStep: ["Acceptance", "मंज़ूरी", "అంగీకారం"],
+  deductionStep: ["Deductions", "कटौती", "కోతలు"],
+  paymentStep: ["Payment", "भुगतान", "చెల్లింపు"],
+  summaryStep: ["Settlement", "हिसाब", "లెక్క"],
+  statementStep: ["Statement", "काम की पर्ची", "పని చీటీ"],
+  workProgress: ["Work progress", "काम की प्रगति", "పని పురోగతి"],
+  continueWork: ["Continue", "आगे बढ़ें", "కొనసాగించండి"],
+  continueLater: ["Continue later", "बाद में जारी रखें", "తర్వాత కొనసాగించండి"],
+  resumeWork: ["Resume work", "काम फिर शुरू करें", "పని కొనసాగించండి"],
+  previousQuestion: ["Go back", "पीछे जाएँ", "వెనక్కి వెళ్లండి"],
+  readyToStart: ["Start new work or open a saved work card.", "नया काम शुरू करें या सहेजी गई पर्ची खोलें।", "కొత్త పని మొదలుపెట్టండి లేదా సేవ్ చేసిన చీటీ తెరవండి."],
+  newWork: ["New Work", "नया काम", "కొత్త పని"],
+  savedWork: ["My Saved Work", "मेरा सहेजा काम", "నేను సేవ్ చేసిన పనులు"],
+  myContractors: ["My Contractors", "मेरे ठेकेदार", "నా కాంట్రాక్టర్లు"],
+  completedPieces: ["Completed pieces", "पूरे किए पीस", "పూర్తి చేసిన పీసులు"],
+  deductionReason: ["Deduction reason", "कटौती का कारण", "కోతకు కారణం"],
+  noPaymentYet: ["No payment received yet", "अभी कोई भुगतान नहीं मिला", "ఇంకా చెల్లింపు అందలేదు"],
+  openStatement: ["Open work statement", "काम की पर्ची खोलें", "పని లెక్క తెరవండి"],
+  noCountsYet: ["Acceptance is unknown", "मंज़ूरी की गिनती पता नहीं", "అంగీకరించిన పీసుల లెక్క తెలియదు"],
+  assigned: ["Assigned", "काम मिला", "పని ఇచ్చారు"],
+  in_progress: ["In progress", "काम जारी है", "పని జరుగుతోంది"],
+  handed_over: ["Handed over", "काम सौंपा", "పని అప్పగించారు"],
+  awaiting_acceptance: ["Awaiting acceptance", "मंज़ूरी बाकी", "అంగీకారం కోసం వేచి ఉంది"],
+  payment_pending: ["Payment pending", "भुगतान बाकी", "చెల్లింపు బాకీ"],
+  settled: ["Settled", "हिसाब पूरा", "లెక్క తేలింది"],
+
   title: ["My work register", "मेरा काम का हिसाब", "నా పని లెక్క"],
   subtitle: ["Speak your work, then settle it together.", "काम बोलकर दर्ज करें और दोनों हिसाब मिलाएँ।", "మీ పని గురించి చెప్పండి, రెండు లెక్కలు సరిపోల్చండి."],
   demo: ["Guided demo", "उदाहरण देखें", "నమూనా చూడండి"],
@@ -22,14 +60,13 @@ export const copies = {
   guideHandoverQuestion: ["How many pieces did you hand over?", "आपने कितने पीस दिए?", "మీరు ఎన్ని పీసులు అప్పగించారు?"],
   guideAssessmentQuestion: ["How many pieces were accepted?", "कितने पीस मंजूर हुए?", "ఎన్ని పీసులు అంగీకరించారు?"],
   guideSource: ["Who is reporting the count?", "पीस की गिनती कौन बता रहा है?", "పీసుల లెక్క ఎవరు చెప్తున్నారు?"],
-  guideContractor: ["Contractor is speaking", "ठेकेदार बोल रहे हैं", "కాంట్రాక్టర్ చెప్తున్నారు"],
+  guideContractor: ["The contractor told me", "ठेकेदार ने बताया", "కాంట్రాక్టర్ చెప్పారు"],
   guideRegister: ["I’m reading the contractor’s register", "मैं ठेकेदार का रजिस्टर पढ़ रही हूँ", "కాంట్రాక్టర్ పుస్తకం చూసి చెప్తున్నాను"],
   guideWorker: ["Enter my count", "अपनी गिनती बताएं", "నా లెక్క చెప్పాలి"],
   guideSummary: ["Review the two accounts", "दोनों हिसाब देखें", "రెండు లెక్కలు చూద్దాం"],
   guideSummaryQuestion: ["Want to hear how the two counts compare?", "दोनों हिसाब का फर्क सुनना है?", "రెండు లెక్కల తేడా వినాలా?"],
   moreActions: ["More actions", "और विकल्प", "మరిన్ని ఎంపికలు"],
   skipOptional: ["Skip this detail", "यह जानकारी छोड़ें", "ఈ వివరాన్ని వదిలేయండి"],
-  spokenExample: ["You can say", "आप कह सकते हैं", "ఇలా చెప్పవచ్చు"],
   idle: ["Tap to speak", "बोलने के लिए दबाएँ", "మాట్లాడటానికి నొక్కండి"],
   starting: ["Opening microphone", "माइक खुल रहा है", "మైక్ తెరుచుకుంటోంది"],
   emptyRecording: ["No speech captured. Tap the mic and try again.", "आवाज़ रिकॉर्ड नहीं हुई। माइक दबाकर फिर बोलें।", "మాటలు రికార్డు కాలేదు. మైక్ నొక్కి మళ్లీ మాట్లాడండి."],
@@ -43,6 +80,7 @@ export const copies = {
   cancel: ["Cancel draft", "मसौदा रद्द करें", "ముసాయిదా రద్దు"],
   editQuantity: ["Change quantity", "पीस की संख्या बदलें", "ముక్కల సంఖ్య మార్చండి"],
   editRate: ["Change rate", "प्रति पीस दर बदलें", "ఒక్కో ముక్క ధర మార్చండి"],
+  editContractor: ["Change contractor name", "ठेकेदार का नाम बदलें", "కాంట్రాక్టర్ పేరు మార్చండి"],
   example: ["Try this spoken example", "यह बोला गया उदाहरण आज़माएँ", "ఈ మాటల ఉదాహరణ వాడండి"],
   type: ["Type instead", "लिखकर भेजें", "రాసి పంపండి"],
   hint: ["Use short, complete phrases. PieceSaathi will ask if it needs another detail.", "छोटे, पूरे वाक्य लिखें या बोलें। कुछ और चाहिए तो पीस साथी पूछेगा।", "చిన్న వాక్యాల్లో చెప్పండి లేదా రాయండి. ఇంకో వివరమైతే పీస్ సాథీ అడుగుతుంది."],
@@ -51,21 +89,33 @@ export const copies = {
   job: ["Job card", "काम की पर्ची", "పని చీటీ"], new: ["New job", "नया काम", "కొత్త పని"],
   handover: ["Handover", "काम सौंपना", "పని అప్పగింత"], assessment: ["Contractor’s account", "ठेकेदार का हिसाब", "కాంట్రాక్టర్ లెక్క"],
   deduction: ["Reported deduction", "बताई गई कटौती", "చెప్పిన కోత"], review: ["Review deduction", "कटौती की समीक्षा", "కోత సమీక్ష"],
-  payment: ["Record receipt", "मिली रकम दर्ज करें", "అందిన డబ్బు"],
+  payment: ["Record Payment", "मिली रकम दर्ज करें", "అందిన డబ్బు నమోదు చేయండి"],
+  paymentAmount: ["Amount received in rupees", "मिली रकम रुपये में", "అందిన మొత్తం రూపాయల్లో"],
   summary: ["Explain settlement", "हिसाब सुनाएँ", "లెక్క వివరించండి"], slip: ["Settlement slip", "हिसाब की पर्ची", "లెక్కల చీటీ"],
   terms: ["Assigned work", "मिला हुआ काम", "ఇచ్చిన పని"], rate: ["Rate per piece", "प्रति पीस दर", "పీసుకు ధర"],
   due: ["Due date", "देने की तारीख", "ఇవ్వాల్సిన తేదీ"], expected: ["Value if all accepted", "सभी मंजूर हों तो रकम", "అన్నీ అంగీకరిస్తే మొత్తం"],
-  delivered: ["Handed over", "सौंपे गए पीस", "పూర్తి చేసిన పీసులు"], accepted: ["Accepted", "मंजूर", "అంగీకరించిన పీసులు"],
+  delivered: ["Handed over", "सौंपे गए पीस", "అప్పగించిన పీసులు"], accepted: ["Accepted", "मंजूर", "అంగీకరించిన పీసులు"],
   pending: ["Pending pieces", "बाकी पीस", "ఇంకా తేలని పీసులు"], disputed: ["Disputed pieces", "विवाद वाले पीस", "వివాదంలో ఉన్న పీసులు"],
   unknown: ["Unknown", "पता नहीं", "తెలియదు"], unclassified: ["Status unclear", "स्थिति साफ़ नहीं", "స్థితి తెలియదు"],
   completedValue: ["Completed work value", "किए गए काम की कीमत", "చేసిన పని విలువ"],
   acceptedValue: ["Accepted work value", "स्वीकृत काम की कीमत", "అంగీకరించిన పని విలువ"],
   agreedDeductions: ["Agreed deductions", "सहमति वाली कटौती", "అంగీకరించిన కోతలు"],
+  completedWorkBalance: ["Outstanding based on completed work", "पूरे किए काम का बाकी भुगतान", "పూర్తి చేసిన పని ప్రకారం ఇంకా రావాల్సిన డబ్బు"],
   completedBalance: ["Outstanding balance", "बाकी भुगतान", "ఇంకా రావాల్సిన డబ్బు"],
   dueNotSet: ["Not set", "तय नहीं", "నిర్ణయించలేదు"],
   draftJobValues: ["New job draft", "नए काम का मसौदा", "కొత్త పని ముసాయిదా"],
   paymentDetails: ["Payment date and contractor", "भुगतान की तारीख और ठेकेदार", "చెల్లింపు తేదీ, కాంట్రాక్టర్"],
   contractorName: ["Contractor name", "ठेकेदार का नाम", "కాంట్రాక్టర్ పేరు"],
+  unnamedContractor: ["Contractor name missing", "ठेकेदार का नाम दर्ज नहीं है", "కాంట్రాక్టర్ పేరు నమోదు కాలేదు"],
+  filterContractor: ["Filter by contractor", "ठेकेदार के अनुसार देखें", "కాంట్రాక్టర్ వారీగా చూడండి"],
+  allContractors: ["All contractors", "सभी ठेकेदार", "అందరు కాంట్రాక్టర్లు"],
+  contractors: ["Contractors", "ठेकेदार", "కాంట్రాక్టర్లు"],
+  contractorCards: ["Job cards", "काम की पर्चियाँ", "పని చీటీలు"],
+  overallOutstanding: ["Total outstanding", "कुल बकाया", "మొత్తం రావాల్సిన డబ్బు"],
+  contractorIncomplete: ["Outstanding totals use cards with a recorded handover.", "बकाया में काम सौंपने की दर्ज गिनती वाली पर्चियाँ शामिल हैं।", "అప్పగించిన పీసులు నమోదైన చీటీల బాకీని కలిపి చూపిస్తున్నాం."],
+  contractorEmpty: ["No contractors saved yet. Start New Work to add one by voice.", "अभी कोई ठेकेदार दर्ज नहीं है। बोलकर जोड़ने के लिए नया काम शुरू करें।", "ఇంకా కాంట్రాక్టర్లు నమోదు కాలేదు. మాటలతో జోడించడానికి కొత్త పని మొదలుపెట్టండి."],
+  newContractor: ["Different contractor with this name", "इसी नाम का दूसरा ठेकेदार", "ఇదే పేరున్న వేరే కాంట్రాక్టర్"],
+  confirmContractor: ["Yes, confirm contractor", "हाँ, ठेकेदार की पुष्टि करें", "అవును, కాంట్రాక్టర్‌ను నిర్ధారించండి"],
   paymentDate: ["Expected payment date", "भुगतान की तारीख", "చెల్లించాల్సిన తేదీ"],
   paymentOverdue: ["Payment date passed", "भुगतान की तारीख बीत गई", "చెల్లింపు తేదీ దాటింది"],
   paymentUpcoming: ["Payment upcoming", "भुगतान की तारीख आने वाली है", "చెల్లింపు తేదీ దగ్గరలో ఉంది"],
@@ -99,11 +149,13 @@ export const copies = {
   missingContractorBalance: ["No accepted piece count is saved for this job. Record the contractor’s accepted count to compare the two accounts.", "इस काम के लिए मंजूर पीस की गिनती दर्ज नहीं है। दोनों हिसाब मिलाने के लिए ठेकेदार की मंजूर गिनती दर्ज करें।", "ఈ పనికి అంగీకరించిన పీసుల సంఖ్య ఇంకా నమోదు కాలేదు. రెండు లెక్కలను పోల్చడానికి కాంట్రాక్టర్ అంగీకరించిన పీసుల సంఖ్య నమోదు చేయండి."],
   missingWorkerBalance: ["Record how many pieces you handed over to see your balance.", "अपनी बाकी रकम देखने के लिए सौंपे गए पीस की गिनती दर्ज करें।", "మీకు ఇంకా రావాల్సిన డబ్బు చూడడానికి మీరు ఇచ్చిన పీసుల సంఖ్య నమోదు చేయండి."],
   comparisonIncomplete: ["The two accounts can be compared after both the worker’s handover and the contractor’s accepted count are recorded.", "तुलना के लिए सौंपे गए और ठेकेदार के मंजूर किए गए पीस दर्ज करें।", "పనివారు అప్పగించిన పీసుల సంఖ్య, కాంట్రాక్టర్ అంగీకరించిన పీసుల సంఖ్య నమోదు చేసిన తర్వాత రెండు లెక్కలను పోల్చవచ్చు."],
-  accountGap: ["Piece and value gap (worker minus contractor)", "पीस और रकम का अंतर (कामगार का हिसाब घटा ठेकेदार का)", "పీసుల, విలువ తేడా"],
+  accountGap: ["Difference in pieces and work value", "पीस और काम की कीमत का अंतर", "పీసుల సంఖ్య, పని విలువలో తేడా"],
+  gapEquation: ["{handedOver} handed over − {accepted} accepted", "{handedOver} सौंपे गए − {accepted} मंजूर", "{handedOver} అప్పగించిన పీసులు − {accepted} అంగీకరించిన పీసులు"],
   balanceDifference: ["Remaining balance difference (worker minus contractor)", "बाकी रकम में अंतर (कामगार की रकम में से ठेकेदार की रकम घटाकर)", "బాకీ తేడా"],
   unclassifiedValue: ["Work with no reported status", "बिना दर्ज स्थिति वाला काम", "లెక్క తేలని పీసులు"],
   payableBalance: ["Outstanding for contractor-accepted work", "स्वीकृत काम का बाकी भुगतान", "అంగీకరించిన పని ప్రకారం ఇంకా రావాల్సిన డబ్బు"],
   excessPay: ["Received above current accepted payable", "अभी स्वीकृत देय रकम से अधिक मिला", "అంగీకరించిన లెక్క కంటే ఎక్కువగా అందిన డబ్బు"],
+  workerExcessPay: ["Received above completed work balance", "पूरे किए गए काम के हिसाब से ज़्यादा मिला", "పూర్తి చేసిన పని లెక్క కంటే ఎక్కువగా అందిన డబ్బు"],
   slipOverview: ["Work status at a glance", "काम की स्थिति एक नज़र में", "పని స్థితి ఒక చూపులో"],
   countShort: ["Handed-over pieces with no status", "सौंपे गए पीस जिनकी स्थिति दर्ज नहीं है", "స్థితి నమోదు కాని అప్పగించిన పీసులు"],
   countOver: ["Pieces reported above the handover count", "सौंपी गई गिनती से ज़्यादा दर्ज पीस", "అప్పగించిన లెక్క కంటే ఎక్కువగా నమోదైన పీసులు"],
@@ -130,7 +182,19 @@ export const copies = {
 
 export type SettlementCopy = keyof typeof copies;
 export function say(lang: Lang, key: SettlementCopy): string {
-  return copies[key][lang === "hi" ? 1 : 2];
+  return copies[key][{ en: 0, hi: 1, te: 2 }[lang]];
+}
+
+export function batchName(batch: Batch, lang: Lang) {
+  return lang === "en" ? batch.contractor_name_en ?? batch.contractor_name : batch.contractor_name;
+}
+
+export function contractorName(contractor: Contractor, lang: Lang) {
+  return lang === "en" ? contractor.display_name_en ?? contractor.display_name : contractor.display_name;
+}
+
+export function workDescription(summary: Summary, lang: Lang) {
+  return lang === "en" ? summary.description_en ?? summary.terms.description : summary.terms.description;
 }
 
 const LANGUAGE_KEY = "piecesaathi.settlement.language";
@@ -139,13 +203,13 @@ export function useSettlementLanguage(language: Lang | undefined, page: "title" 
   const [saved] = useState<Lang | undefined>(() => {
     try {
       const value = localStorage.getItem(LANGUAGE_KEY);
-      return value === "hi" || value === "te" ? value : undefined;
+      return value === "hi" || value === "te" || value === "en" ? value : undefined;
     } catch { return undefined; }
   });
   const lang = language ?? selected ?? saved ?? "hi";
 
   useEffect(() => {
-    document.documentElement.lang = lang;
+    document.documentElement.lang = lang === "en" ? "en-IN" : lang;
     document.title = `PieceSaathi · ${say(lang, page)}`;
     if (language) {
       try { localStorage.setItem(LANGUAGE_KEY, language); } catch { /* language stays in the session */ }

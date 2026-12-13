@@ -40,10 +40,11 @@ def test_health_and_html(client: TestClient, monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("SARVAM_API_KEY", "test-value")
     assert client.get("/api/health").json()["cloud_voice"] == "configured"
 
-    for path in ("/", "/some/frontend/path"):
+    for path in ("/", "/index.html", "/some/frontend/path"):
         response = client.get(path)
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/html")
+        assert response.headers["cache-control"] == "no-store"
         assert "PieceSaathi" in response.text
         assert "frontend isn't built" in response.text
     assert client.get("/api/missing").status_code == 404
@@ -51,10 +52,11 @@ def test_health_and_html(client: TestClient, monkeypatch: pytest.MonkeyPatch) ->
     config.STATIC_DIR.mkdir()
     html = "<!doctype html><html><title>PieceSaathi</title><div id='root'></div></html>"
     (config.STATIC_DIR / "index.html").write_text(html, encoding="utf-8")
-    for path in ("/", "/some/frontend/path"):
+    for path in ("/", "/index.html", "/some/frontend/path"):
         response = client.get(path)
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/html")
+        assert response.headers["cache-control"] == "no-store"
         assert response.text == html
 
 

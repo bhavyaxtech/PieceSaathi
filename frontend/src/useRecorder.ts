@@ -56,7 +56,7 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
     if (rec && rec.state !== "inactive") rec.stop();
   }, []);
 
-  const start = useCallback(async (options?: { autoStop?: boolean; onSilence?: () => void; onError?: () => void }) => {
+  const start = useCallback(async (options?: { autoStop?: boolean; pauseMs?: number; maxMs?: number; onSilence?: () => void; onError?: () => void }) => {
     if (opening.current || recorder.current) return;
     const reportIssue = (issue: MicIssue) => {
       setIssue(issue);
@@ -155,12 +155,12 @@ export function useRecorder(onBlob: (blob: Blob) => void) {
         }
       }
       setElapsed(ms);
-      if (options?.autoStop && analyser && voicedFrames >= 4 && ms - lastVoice > 1050) {
+      if (options?.autoStop && analyser && voicedFrames >= 4 && ms > (options.pauseMs ?? 1050) && ms - lastVoice > (options.pauseMs ?? 1050)) {
         stop();
       } else if (options?.autoStop && analyser && voicedFrames < 4 && ms > 6500) {
         cancel();
         options.onSilence?.();
-      } else if (ms > MAX_MS) stop();
+      } else if (ms > (options?.maxMs ?? MAX_MS)) stop();
       else raf.current = requestAnimationFrame(tick);
     };
     startedAt.current = performance.now();
